@@ -109,7 +109,7 @@ jobs:
           import glob, zipfile
           names = zipfile.ZipFile(glob.glob('dist/*.whl')[0]).namelist()
           for needed in ('netbox_stack/templates/netbox_stack/host_stack.html',
-                         'netbox_stack/templates/netbox_stack/inc/tree.html',
+                         'netbox_stack/templates/netbox_stack/inc/tree_rows.html',
                          'netbox_stack/migrations/0001_initial.py',
                          'netbox_stack/tests/query_counts.json'):
               assert needed in names, f'{needed} missing from the wheel'

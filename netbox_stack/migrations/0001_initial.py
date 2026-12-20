@@ -12,11 +12,12 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ('dcim', '0252_default_ordering_tiebreakers'),
-        ('extras', '0146_default_ordering_tiebreakers'),
+        # Pinned to NetBox 4.7.0's migrations (the oldest supported release), not the generating release's
+        ('dcim', '0250_cooling_infrastructure'),
+        ('extras', '0144_customfield_status'),
         ('ipam', '0097_merge_ipaddress_host_index_and_multi_protocol_services'),
-        ('users', '0017_default_ordering_tiebreakers'),
-        ('virtualization', '0061_default_ordering_tiebreakers'),
+        ('users', '0016_default_ordering_indexes'),
+        ('virtualization', '0060_consolidate_unique_constraints'),
     ]
 
     operations = [
