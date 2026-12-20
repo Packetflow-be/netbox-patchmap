@@ -145,7 +145,8 @@ def rematch(advisories=None, software=None):
             kev = adv.kev_hits(cves, a.kev or {}, sw.advisory_match)
             prio = adv.priority(kev, a.severity, float(a.cvss) if a.cvss is not None else None, a.epss)
             for inst in sw.installations.filter(status=InstallationStatusChoices.ACTIVE):
-                status = adv.judge(inst.version, ranges, bool(adv.DISTRO_BUILD.search(inst.description or '')))
+                distro = bool(adv.DISTRO_BUILD.search(inst.description or '') or adv.DISTRO_BUILD.search(inst.version))
+                status = adv.judge(inst.version, ranges, distro)
                 match = AdvisoryMatch.objects.filter(advisory=a, installation=inst).first()
                 if match is None:
                     AdvisoryMatch.objects.create(advisory=a, installation=inst, status=status, priority=prio,

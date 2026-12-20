@@ -22,6 +22,9 @@ class EngineTest(TestCase):
         self.assertEqual(adv.judge('9.8', ['<9.7'], distro_build=True), 'fixed')
         self.assertTrue(adv.DISTRO_BUILD.search('package openssh-server 1:9.6p1-3ubuntu13.14'))
         self.assertTrue(adv.DISTRO_BUILD.search('package nginx 1.26.3-3+deb13u1'))
+        self.assertTrue(adv.DISTRO_BUILD.search('7.0.0-48-generic'))
+        self.assertTrue(adv.DISTRO_BUILD.search('7.0.14-30-pve'))
+        self.assertFalse(adv.DISTRO_BUILD.search('4.7.7'))
         self.assertFalse(adv.DISTRO_BUILD.search('package zabbix-agent2 1:8.0.0-1+ubuntu24.04'[:28]))
 
     def test_kev_only_for_the_named_product(self):

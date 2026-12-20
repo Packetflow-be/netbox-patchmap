@@ -19,7 +19,11 @@ UA = 'Mozilla/5.0 (compatible; netbox-patchmap)'  # CISA refuses library default
 SEVERITY = {'niedrig': 'low', 'mittel': 'medium', 'hoch': 'high', 'kritisch': 'critical'}
 # A distribution's build (Ubuntu, Debian): it backports fixes without changing the upstream version, so upstream
 # version ranges can't say it is affected; a person (or the distribution's own data) decides.
-DISTRO_BUILD = re.compile(r'ubuntu|\+deb\d|deb\d+u\d|~bpo', re.IGNORECASE)
+DISTRO_BUILD = re.compile(
+    r'ubuntu|\+deb\d|deb\d+u\d|~bpo'  # package versions (in the installation's description)
+    r'|-(generic|virtual|lowlatency|kvm|aws|azure|gcp|oracle|raspi|pve|amd64|arm64|cloud-amd64|rpi\w*)$',  # kernels
+    re.IGNORECASE,
+)
 
 
 def fetch(url, timeout=120, headers=None):
