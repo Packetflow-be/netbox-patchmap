@@ -18,6 +18,6 @@ REDIS = {
 }
 SECRET_KEY = 'ci-only-not-a-secret-' + 'x' * 40
 API_TOKEN_PEPPERS = {1: 'ci-only-not-a-secret-' + 'y' * 40}
-PLUGINS = ['netbox_stack']
-PLUGINS_CONFIG = {'netbox_stack': {}}
+PLUGINS = ['netbox_patchmap']
+PLUGINS_CONFIG = {'netbox_patchmap': {}}
 DEVELOPER = os.environ.get('DEVELOPER') == 'True'

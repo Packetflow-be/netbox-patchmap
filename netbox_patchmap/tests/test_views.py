@@ -3,12 +3,12 @@ from django.urls import reverse
 from dcim.models import Manufacturer
 from utilities.testing import TestCase, ViewTestCases, create_tags, create_test_device, create_test_virtualmachine
 
-from netbox_stack.models import Installation, Software
+from netbox_patchmap.models import Installation, Software
 
 
 class PluginURLMixin:
     def _get_base_url(self):
-        return f'plugins:netbox_stack:{self.model._meta.model_name}_{{}}'
+        return f'plugins:netbox_patchmap:{self.model._meta.model_name}_{{}}'
 
 
 class SoftwareViewTest(PluginURLMixin, ViewTestCases.PrimaryObjectViewTestCase):
@@ -76,7 +76,7 @@ class InstallationViewTest(PluginURLMixin, ViewTestCases.PrimaryObjectViewTestCa
 
 
 class StackPagesTest(TestCase):
-    user_permissions = ('netbox_stack.view_installation', 'netbox_stack.view_software', 'dcim.view_device',
+    user_permissions = ('netbox_patchmap.view_installation', 'netbox_patchmap.view_software', 'dcim.view_device',
                         'virtualization.view_virtualmachine')
 
     @classmethod
@@ -91,7 +91,7 @@ class StackPagesTest(TestCase):
         cls.nb.depends_on.add(cls.pg)
 
     def test_vm_tab(self):
-        r = self.client.get(reverse('virtualization:virtualmachine_stack', kwargs={'pk': self.vm.pk}))
+        r = self.client.get(reverse('virtualization:virtualmachine_patchmap', kwargs={'pk': self.vm.pk}))
         self.assertHttpStatus(r, 200)
         body = r.content.decode()
         self.assertIn('NetBox', body)
@@ -99,7 +99,7 @@ class StackPagesTest(TestCase):
         self.assertIn('mdi-subdirectory-arrow-right', body)  # PostgreSQL indented under NetBox
 
     def test_device_tab(self):
-        r = self.client.get(reverse('dcim:device_stack', kwargs={'pk': self.pi.pk}))
+        r = self.client.get(reverse('dcim:device_patchmap', kwargs={'pk': self.pi.pk}))
         self.assertHttpStatus(r, 200)
         self.assertIn('16.16', r.content.decode())
 
@@ -109,7 +109,7 @@ class StackPagesTest(TestCase):
         self.assertIn('NetBox', r.content.decode())  # required by
 
     def test_overview(self):
-        r = self.client.get(reverse('plugins:netbox_stack:overview'))
+        r = self.client.get(reverse('plugins:netbox_patchmap:overview'))
         self.assertHttpStatus(r, 200)
         body = r.content.decode()
         self.assertIn('PostgreSQL', body)
@@ -118,12 +118,12 @@ class StackPagesTest(TestCase):
         self.assertEqual(r.context['stale_count'], 1)
 
     def test_overview_needs_permission(self):
-        self.remove_permissions('netbox_stack.view_installation')
-        r = self.client.get(reverse('plugins:netbox_stack:overview'))
+        self.remove_permissions('netbox_patchmap.view_installation')
+        r = self.client.get(reverse('plugins:netbox_patchmap:overview'))
         self.assertHttpStatus(r, 403)
 
     def test_widget(self):
-        from netbox_stack.widgets import SoftwareStackWidget
+        from netbox_patchmap.widgets import SoftwareStackWidget
         request = self.client.get(reverse('home')).wsgi_request
         html = SoftwareStackWidget().render(request)
         self.assertIn('PostgreSQL', html)

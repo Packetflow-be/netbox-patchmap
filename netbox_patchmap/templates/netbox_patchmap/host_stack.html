@@ -7,9 +7,9 @@
       <div class="card">
         <h2 class="card-header">
           {% trans "Software stack" %}
-          {% if perms.netbox_stack.add_installation %}
+          {% if perms.netbox_patchmap.add_installation %}
             <div class="card-actions">
-              <a href="{% url 'plugins:netbox_stack:installation_add' %}?{{ host_field }}={{ object.pk }}&return_url={{ request.path|urlencode }}"
+              <a href="{% url 'plugins:netbox_patchmap:installation_add' %}?{{ host_field }}={{ object.pk }}&return_url={{ request.path|urlencode }}"
                  class="btn btn-ghost-primary btn-sm"><i class="mdi mdi-plus-thick"></i> {% trans "Add installation" %}</a>
             </div>
           {% endif %}
@@ -23,7 +23,7 @@
               <thead>
                 <tr><th>{% trans "Software" %}</th><th>{% trans "Version" %}</th><th>{% trans "Status" %}</th><th>{% trans "Elsewhere" %}</th><th class="d-none d-md-table-cell">{% trans "Record" %}</th></tr>
               </thead>
-              <tbody>{% include 'netbox_stack/inc/tree_rows.html' %}</tbody>
+              <tbody>{% include 'netbox_patchmap/inc/tree_rows.html' %}</tbody>
             </table>
           </div>
         {% else %}

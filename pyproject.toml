@@ -3,9 +3,9 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "netbox-stack"
+name = "netbox-patchmap"
 dynamic = ["version"]
-description = "What runs where: software, versions and dependencies per device and VM in NetBox"
+description = "A patch map for NetBox: software, versions and dependencies per device and VM"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -23,16 +23,18 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Packetflow-be/netbox-stack"
+Homepage = "https://github.com/Packetflow-be/netbox-patchmap"
+Issues = "https://github.com/Packetflow-be/netbox-patchmap/issues"
+Changelog = "https://github.com/Packetflow-be/netbox-patchmap/blob/main/CHANGELOG.md"
 
 [tool.setuptools.dynamic]
-version = { attr = "netbox_stack.__version__" }
+version = { attr = "netbox_patchmap.__version__" }
 
 [tool.setuptools.packages.find]
-include = ["netbox_stack*"]
+include = ["netbox_patchmap*"]
 
 [tool.setuptools.package-data]
-netbox_stack = ["templates/**/*.html", "tests/*.json"]
+netbox_patchmap = ["templates/**/*.html", "tests/*.json"]
 
 [tool.ruff]
 line-length = 120
@@ -41,10 +43,10 @@ line-length = 120
 select = ["E", "F", "W", "I"]
 
 [tool.ruff.lint.per-file-ignores]
-"netbox_stack/migrations/*" = ["E501", "I001"]
+"netbox_patchmap/migrations/*" = ["E501", "I001"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["netbox_stack"]
+known-first-party = ["netbox_patchmap"]
 section-order = ["future", "standard-library", "third-party", "netbox", "first-party", "local-folder"]
 
 [tool.ruff.lint.isort.sections]

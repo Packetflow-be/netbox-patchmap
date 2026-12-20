@@ -9,7 +9,7 @@
           <span class="font-monospace">{{ version|default:"?" }}</span>
           <span>
             {% if forloop.first %}<span class="badge text-bg-green">{% trans "newest" %}</span>{% endif %}
-            <a href="{% url 'plugins:netbox_stack:installation_list' %}?software_id={{ object.pk }}&version={{ version|urlencode }}&status=active"
+            <a href="{% url 'plugins:netbox_patchmap:installation_list' %}?software_id={{ object.pk }}&version={{ version|urlencode }}&status=active"
                class="badge text-bg-secondary">{{ count }}</a>
           </span>
         </li>

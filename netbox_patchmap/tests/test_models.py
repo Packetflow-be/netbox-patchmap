@@ -4,9 +4,9 @@ from django.test import TestCase
 
 from utilities.testing import create_test_device, create_test_virtualmachine
 
-from netbox_stack.models import Installation, Software
-from netbox_stack.stack import dependency_rows, host_rows
-from netbox_stack.versions import version_key
+from netbox_patchmap.models import Installation, Software
+from netbox_patchmap.stack import dependency_rows, host_rows
+from netbox_patchmap.versions import version_key
 
 
 class VersionKeyTest(TestCase):

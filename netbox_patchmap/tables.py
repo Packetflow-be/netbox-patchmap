@@ -26,10 +26,10 @@ class SoftwareTable(PrimaryModelTable):
     kind = columns.ChoiceFieldColumn(verbose_name=_('Kind'))
     versions = columns.TemplateColumn(verbose_name=_('Versions in use'), template_code=VERSIONS, orderable=False)
     installation_count = columns.LinkedCountColumn(
-        viewname='plugins:netbox_stack:installation_list', url_params={'software_id': 'pk'},
+        viewname='plugins:netbox_patchmap:installation_list', url_params={'software_id': 'pk'},
         verbose_name=_('Installations'),
     )
-    tags = columns.TagColumn(url_name='plugins:netbox_stack:software_list')
+    tags = columns.TagColumn(url_name='plugins:netbox_patchmap:software_list')
 
     class Meta(PrimaryModelTable.Meta):
         model = Software
@@ -49,7 +49,7 @@ class InstallationTable(PrimaryModelTable):
     source = columns.ChoiceFieldColumn(verbose_name=_('Source'))
     depends_on = columns.TemplateColumn(verbose_name=_('Depends on'), template_code=DEPENDS_ON, orderable=False)
     last_seen = columns.DateTimeColumn(verbose_name=_('Last seen'))
-    tags = columns.TagColumn(url_name='plugins:netbox_stack:installation_list')
+    tags = columns.TagColumn(url_name='plugins:netbox_patchmap:installation_list')
 
     class Meta(PrimaryModelTable.Meta):
         model = Installation

@@ -18,7 +18,7 @@ __all__ = ('InstallationFilterSet', 'SoftwareFilterSet', 'stale_q')
 
 def stale_q():
     """Reported by automation but not seen for stale_days: the host or the collector stopped reporting."""
-    days = get_plugin_config('netbox_stack', 'stale_days')
+    days = get_plugin_config('netbox_patchmap', 'stale_days')
     cutoff = timezone.now() - datetime.timedelta(days=days)
     return ~Q(source=InstallationSourceChoices.MANUAL) & (Q(last_seen__isnull=True) | Q(last_seen__lt=cutoff))
 

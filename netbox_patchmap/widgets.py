@@ -10,7 +10,7 @@ from extras.dashboard.widgets import DashboardWidget, WidgetConfigForm
 class SoftwareStackWidget(DashboardWidget):
     """Software in use with its versions: several versions of one product and stale reports first."""
     default_title = _('Software stack')
-    description = _('Versions in use per software, version spread and stale reports (netbox-stack)')
+    description = _('Versions in use per software, version spread and stale reports (netbox-patchmap)')
     width = 4
     height = 4
     default_config = {'max_items': 10}
@@ -20,8 +20,8 @@ class SoftwareStackWidget(DashboardWidget):
 
     def render(self, request):
         from .views import overview_context
-        if not request.user.has_perm('netbox_stack.view_installation'):
-            return render_to_string('netbox_stack/widgets/stack.html', {'denied': True})
+        if not request.user.has_perm('netbox_patchmap.view_installation'):
+            return render_to_string('netbox_patchmap/widgets/stack.html', {'denied': True})
         ctx = overview_context(request.user)
         ctx['rows'] = ctx['rows'][:self.config.get('max_items') or 10]
-        return render_to_string('netbox_stack/widgets/stack.html', ctx, request=request)
+        return render_to_string('netbox_patchmap/widgets/stack.html', ctx, request=request)

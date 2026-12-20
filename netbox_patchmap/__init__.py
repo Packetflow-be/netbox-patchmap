@@ -3,13 +3,13 @@ from netbox.plugins import PluginConfig
 __version__ = '0.1.0'
 
 
-class StackConfig(PluginConfig):
-    name = 'netbox_stack'
-    verbose_name = 'Software stack'
+class PatchmapConfig(PluginConfig):
+    name = 'netbox_patchmap'
+    verbose_name = 'Patch map'
     description = 'What runs where: software, versions and dependencies per device and VM'
     version = __version__
     author = 'Packetflow'
-    base_url = 'stack'
+    base_url = 'patchmap'
     min_version = '4.7.0'
     max_version = '4.8.99'
     default_settings = {
@@ -22,4 +22,4 @@ class StackConfig(PluginConfig):
         from . import widgets  # noqa: F401  (registers the dashboard widget)
 
 
-config = StackConfig
+config = PatchmapConfig

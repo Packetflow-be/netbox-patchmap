@@ -8,13 +8,13 @@
     <div class="col-sm-6 col-lg-3">
       <div class="card"><div class="card-body">
         <div class="text-secondary">{% trans "Software in use" %}</div>
-        <div class="h1 mb-0"><a href="{% url 'plugins:netbox_stack:software_list' %}">{{ software_count }}</a></div>
+        <div class="h1 mb-0"><a href="{% url 'plugins:netbox_patchmap:software_list' %}">{{ software_count }}</a></div>
       </div></div>
     </div>
     <div class="col-sm-6 col-lg-3">
       <div class="card"><div class="card-body">
         <div class="text-secondary">{% trans "Installations (active) on hosts" %}</div>
-        <div class="h1 mb-0"><a href="{% url 'plugins:netbox_stack:installation_list' %}?status=active">{{ installation_count }}</a> <span class="h3 text-secondary">/ {{ host_count }}</span></div>
+        <div class="h1 mb-0"><a href="{% url 'plugins:netbox_patchmap:installation_list' %}?status=active">{{ installation_count }}</a> <span class="h3 text-secondary">/ {{ host_count }}</span></div>
       </div></div>
     </div>
     <div class="col-sm-6 col-lg-3">
@@ -26,7 +26,7 @@
     <div class="col-sm-6 col-lg-3">
       <div class="card"><div class="card-body">
         <div class="text-secondary">{% blocktrans %}Stale (not seen for {{ stale_days }} days){% endblocktrans %}</div>
-        <div class="h1 mb-0"><a class="{% if stale_count %}text-red{% endif %}" href="{% url 'plugins:netbox_stack:installation_list' %}?status=active&stale=true">{{ stale_count }}</a></div>
+        <div class="h1 mb-0"><a class="{% if stale_count %}text-red{% endif %}" href="{% url 'plugins:netbox_patchmap:installation_list' %}?status=active&stale=true">{{ stale_count }}</a></div>
       </div></div>
     </div>
   </div>
@@ -46,7 +46,7 @@
                     <td>{% badge row.software.get_kind_display bg_color=row.software.get_kind_color %}</td>
                     <td>
                       {% for version, count in row.versions %}
-                        <a href="{% url 'plugins:netbox_stack:installation_list' %}?software_id={{ row.software.pk }}&version={{ version|urlencode }}&status=active"
+                        <a href="{% url 'plugins:netbox_patchmap:installation_list' %}?software_id={{ row.software.pk }}&version={{ version|urlencode }}&status=active"
                            class="badge text-bg-{% if forloop.first %}green{% else %}orange{% endif %} font-monospace">{{ version|default:"?" }}{% if count > 1 %} &times;{{ count }}{% endif %}</a>
                       {% endfor %}
                     </td>

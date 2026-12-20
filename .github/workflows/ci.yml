@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   schedule:
     # Weekly, to see NetBox's next release break the plugin before it ships
@@ -82,15 +83,15 @@ jobs:
         working-directory: netbox/netbox
         env:
           DEVELOPER: 'True'
-        run: python manage.py makemigrations netbox_stack --check --dry-run
+        run: python manage.py makemigrations netbox_patchmap --check --dry-run
       - name: Tests
         working-directory: netbox/netbox
         run: |
           if [ '${{ matrix.netbox }}' = 'latest-4.7' ]; then
-            python manage.py test netbox_stack --noinput --parallel auto
+            python manage.py test netbox_patchmap --noinput --parallel auto
           else
             # Query counts differ between NetBox releases; record them instead of asserting (needs a serial run)
-            UPDATE_QUERY_COUNTS=1 python manage.py test netbox_stack --noinput
+            UPDATE_QUERY_COUNTS=1 python manage.py test netbox_patchmap --noinput
           fi
 
   build:
@@ -108,10 +109,10 @@ jobs:
           python - <<'PY'
           import glob, zipfile
           names = zipfile.ZipFile(glob.glob('dist/*.whl')[0]).namelist()
-          for needed in ('netbox_stack/templates/netbox_stack/host_stack.html',
-                         'netbox_stack/templates/netbox_stack/inc/tree_rows.html',
-                         'netbox_stack/migrations/0001_initial.py',
-                         'netbox_stack/tests/query_counts.json'):
+          for needed in ('netbox_patchmap/templates/netbox_patchmap/host_stack.html',
+                         'netbox_patchmap/templates/netbox_patchmap/inc/tree_rows.html',
+                         'netbox_patchmap/migrations/0001_initial.py',
+                         'netbox_patchmap/tests/query_counts.json'):
               assert needed in names, f'{needed} missing from the wheel'
           print(f'{len(names)} files in the wheel')
           PY
@@ -119,3 +120,23 @@ jobs:
         with:
           name: dist
           path: dist/
+
+  publish:
+    # A tag vX.Y.Z publishes to PyPI with trusted publishing (no token stored; see docs/development.md)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [lint, test, build]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: The tag matches the package version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          ls dist/ | grep -q "netbox_patchmap-${version}-py3-none-any.whl" \
+            || { echo "Tag $GITHUB_REF_NAME does not match the built version: $(ls dist/)"; exit 1; }
+      - uses: pypa/gh-action-pypi-publish@release/v1

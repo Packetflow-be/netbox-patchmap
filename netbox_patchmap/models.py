@@ -22,7 +22,7 @@ class Software(PrimaryModel):
     manufacturer = models.ForeignKey(
         to='dcim.Manufacturer',
         on_delete=models.PROTECT,
-        related_name='stack_software',
+        related_name='patchmap_software',
         verbose_name=_('vendor'),
         blank=True,
         null=True,
@@ -80,11 +80,11 @@ class Installation(PrimaryModel):
         help_text=_('To tell two of the same software apart on one host, e.g. 18/main'),
     )
     device = models.ForeignKey(
-        to='dcim.Device', on_delete=models.CASCADE, related_name='stack_installations', verbose_name=_('device'),
+        to='dcim.Device', on_delete=models.CASCADE, related_name='patchmap_installations', verbose_name=_('device'),
         blank=True, null=True,
     )
     virtual_machine = models.ForeignKey(
-        to='virtualization.VirtualMachine', on_delete=models.CASCADE, related_name='stack_installations',
+        to='virtualization.VirtualMachine', on_delete=models.CASCADE, related_name='patchmap_installations',
         verbose_name=_('virtual machine'), blank=True, null=True,
     )
     status = models.CharField(
@@ -96,7 +96,7 @@ class Installation(PrimaryModel):
         help_text=_('Installations this one needs to run, on this host or another'),
     )
     services = models.ManyToManyField(
-        to='ipam.Service', related_name='stack_installations', verbose_name=_('services'), blank=True,
+        to='ipam.Service', related_name='patchmap_installations', verbose_name=_('services'), blank=True,
         help_text=_('Ports it listens on'),
     )
     source = models.CharField(
@@ -119,17 +119,17 @@ class Installation(PrimaryModel):
             models.CheckConstraint(
                 condition=Q(device__isnull=False, virtual_machine__isnull=True)
                 | Q(device__isnull=True, virtual_machine__isnull=False),
-                name='netbox_stack_installation_one_host',
+                name='netbox_patchmap_installation_one_host',
                 violation_error_message=_('An installation runs on a device or a virtual machine (one of them).'),
             ),
             models.UniqueConstraint(
                 fields=('software', 'device', 'instance'), condition=Q(device__isnull=False),
-                name='netbox_stack_installation_unique_device',
+                name='netbox_patchmap_installation_unique_device',
                 violation_error_message=_('This software (and instance) is already recorded on this device.'),
             ),
             models.UniqueConstraint(
                 fields=('software', 'virtual_machine', 'instance'), condition=Q(virtual_machine__isnull=False),
-                name='netbox_stack_installation_unique_vm',
+                name='netbox_patchmap_installation_unique_vm',
                 violation_error_message=_('This software (and instance) is already recorded on this virtual machine.'),
             ),
         )
@@ -149,7 +149,7 @@ class Installation(PrimaryModel):
         """Reported by automation but not seen for stale_days (the same rule as the stale filter)."""
         if self.source == InstallationSourceChoices.MANUAL:
             return False
-        days = get_plugin_config('netbox_stack', 'stale_days')
+        days = get_plugin_config('netbox_patchmap', 'stale_days')
         return self.last_seen is None or self.last_seen < timezone.now() - datetime.timedelta(days=days)
 
     def get_status_color(self):

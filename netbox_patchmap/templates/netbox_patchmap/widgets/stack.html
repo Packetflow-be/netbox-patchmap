@@ -14,7 +14,7 @@
       </a>
     {% endfor %}
   </div>
-  <div class="text-end p-1"><a href="{% url 'plugins:netbox_stack:overview' %}" class="small">{% trans "Overview" %} <i class="mdi mdi-arrow-right"></i></a></div>
+  <div class="text-end p-1"><a href="{% url 'plugins:netbox_patchmap:overview' %}" class="small">{% trans "Overview" %} <i class="mdi mdi-arrow-right"></i></a></div>
 {% else %}
   <p class="text-muted p-2">{% trans "No software recorded yet." %}</p>
 {% endif %}

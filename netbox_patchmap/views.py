@@ -46,7 +46,7 @@ class SoftwareIdentifiersPanel(panels.ObjectAttributesPanel):
 
 class VersionsPanel(panels.Panel):
     """Versions in use across all hosts; the newest first."""
-    template_name = 'netbox_stack/inc/versions_panel.html'
+    template_name = 'netbox_patchmap/inc/versions_panel.html'
     title = _('Versions in use')
 
     def get_context(self, context):
@@ -72,7 +72,7 @@ class RecordPanel(panels.ObjectAttributesPanel):
 
 class TreePanel(panels.Panel):
     """An installation's dependencies (or what needs it) as an indented tree, with versions."""
-    template_name = 'netbox_stack/inc/tree_panel.html'
+    template_name = 'netbox_patchmap/inc/tree_panel.html'
 
     def __init__(self, relation, empty, **kwargs):
         super().__init__(**kwargs)
@@ -105,11 +105,11 @@ class SoftwareView(generic.ObjectView):
         right_panels=[VersionsPanel(), CustomFieldsPanel(), panels.CommentsPanel()],
         bottom_panels=[
             panels.ObjectsTablePanel(
-                'netbox_stack.installation',
+                'netbox_patchmap.installation',
                 filters={'software_id': lambda ctx: ctx['object'].pk},
                 exclude_columns=['software'],
                 title=_('Where it runs'),
-                actions=[actions.AddObject('netbox_stack.installation', label=_('Add installation'),
+                actions=[actions.AddObject('netbox_patchmap.installation', label=_('Add installation'),
                                            url_params={'software': lambda ctx: ctx['object'].pk})],
             ),
         ],
@@ -219,7 +219,7 @@ class InstallationBulkDeleteView(generic.BulkDeleteView):
 #
 
 class HostStackView(generic.ObjectView):
-    template_name = 'netbox_stack/host_stack.html'
+    template_name = 'netbox_patchmap/host_stack.html'
     host_field = None
 
     def get_extra_context(self, request, instance):
@@ -227,27 +227,27 @@ class HostStackView(generic.ObjectView):
         return {
             'rows': host_rows(instance, visible),
             'host_field': self.host_field,
-            'stale_days': get_plugin_config('netbox_stack', 'stale_days'),
+            'stale_days': get_plugin_config('netbox_patchmap', 'stale_days'),
         }
 
 
 def _tab():
     return ViewTab(
         label=_('Software'),
-        badge=lambda host: host.stack_installations.count(),
-        permission='netbox_stack.view_installation',
+        badge=lambda host: host.patchmap_installations.count(),
+        permission='netbox_patchmap.view_installation',
         weight=1500,
     )
 
 
-@register_model_view(Device, name='stack', path='software')
+@register_model_view(Device, name='patchmap', path='software')
 class DeviceStackView(HostStackView):
     queryset = Device.objects.all()
     host_field = 'device'
     tab = _tab()
 
 
-@register_model_view(VirtualMachine, name='stack', path='software')
+@register_model_view(VirtualMachine, name='patchmap', path='software')
 class VirtualMachineStackView(HostStackView):
     queryset = VirtualMachine.objects.all()
     host_field = 'virtual_machine'
@@ -291,13 +291,13 @@ def overview_context(user):
         'stale': stale.select_related(*INSTALLATION_RELATED)[:25],
         'recent': installations.filter(last_updated__gte=cutoff).select_related(*INSTALLATION_RELATED)
         .order_by('-last_updated')[:15],
-        'stale_days': get_plugin_config('netbox_stack', 'stale_days'),
+        'stale_days': get_plugin_config('netbox_patchmap', 'stale_days'),
     }
 
 
 class OverviewView(ContentTypePermissionRequiredMixin, View):
     def get_required_permission(self):
-        return 'netbox_stack.view_installation'
+        return 'netbox_patchmap.view_installation'
 
     def get(self, request):
-        return render(request, 'netbox_stack/overview.html', overview_context(request.user))
+        return render(request, 'netbox_patchmap/overview.html', overview_context(request.user))
