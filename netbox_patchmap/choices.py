@@ -49,3 +49,57 @@ class InstallationSourceChoices(ChoiceSet):
         (ANSIBLE, _('Ansible'), 'blue'),
         (API, _('API'), 'purple'),
     )
+
+
+class AdvisorySourceChoices(ChoiceSet):
+    WID = 'wid'
+    GITHUB = 'github'
+    MANUAL = 'manual'
+
+    CHOICES = (
+        (WID, _('CERT-Bund WID'), 'blue'),
+        (GITHUB, _('GitHub'), 'gray'),
+        (MANUAL, _('Manual'), 'purple'),
+    )
+
+
+class SeverityChoices(ChoiceSet):
+    LOW = 'low'
+    MEDIUM = 'medium'
+    HIGH = 'high'
+    CRITICAL = 'critical'
+
+    CHOICES = (
+        (LOW, _('Low'), 'gray'),
+        (MEDIUM, _('Medium'), 'yellow'),
+        (HIGH, _('High'), 'orange'),
+        (CRITICAL, _('Critical'), 'red'),
+    )
+
+
+class MatchStatusChoices(ChoiceSet):
+    AFFECTED = 'affected'
+    CHECK = 'check'
+    FIXED = 'fixed'
+    NOT_AFFECTED = 'not_affected'
+
+    OPEN = (AFFECTED, CHECK)
+
+    CHOICES = (
+        (AFFECTED, _('Affected'), 'red'),
+        (CHECK, _('Check'), 'orange'),
+        (FIXED, _('Fixed'), 'green'),
+        (NOT_AFFECTED, _('Not affected'), 'gray'),
+    )
+
+
+class PriorityChoices(ChoiceSet):
+    P1 = 'p1'
+    P2 = 'p2'
+    P3 = 'p3'
+
+    CHOICES = (
+        (P1, _('P1 known exploited'), 'red'),
+        (P2, _('P2 critical'), 'orange'),
+        (P3, _('P3'), 'gray'),
+    )

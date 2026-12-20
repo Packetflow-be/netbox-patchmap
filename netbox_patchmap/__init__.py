@@ -15,11 +15,16 @@ class PatchmapConfig(PluginConfig):
     default_settings = {
         # An installation reported by automation (source ansible/api) is stale when not seen for this many days.
         'stale_days': 2,
+        # Advisories (a system job, twice a day; manage.py patchmap_advisories by hand)
+        'wid_feed': 'https://wid.cert-bund.de/.well-known/csaf/white/bsi-wid-white.json',
+        'kev_feed': 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json',
+        'github_advisories': True,
+        'advisories_days': 90,  # the first import looks this far back
     }
 
     def ready(self):
         super().ready()
-        from . import widgets  # noqa: F401  (registers the dashboard widget)
+        from . import jobs, widgets  # noqa: F401  (register the system job and the dashboard widget)
 
 
 config = PatchmapConfig

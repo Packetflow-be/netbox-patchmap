@@ -5,31 +5,65 @@
 
 {% block content %}
   <div class="row mb-3">
-    <div class="col-sm-6 col-lg-3">
+    <div class="col-sm-6 col-lg-4">
+      <div class="card"><div class="card-body">
+        <div class="text-secondary">{% trans "Open advisories: P1 known exploited / P2 critical / all" %}</div>
+        <div class="h1 mb-0">
+          <a class="{% if p1_count %}text-red{% endif %}" href="{% url 'plugins:netbox_patchmap:advisorymatch_list' %}?open=true&priority=p1">{{ p1_count }}</a>
+          <span class="h3 text-secondary">/</span>
+          <a class="{% if p2_count %}text-orange{% endif %}" href="{% url 'plugins:netbox_patchmap:advisorymatch_list' %}?open=true&priority=p2">{{ p2_count }}</a>
+          <span class="h3 text-secondary">/</span>
+          <a class="text-secondary" href="{% url 'plugins:netbox_patchmap:advisorymatch_list' %}?open=true">{{ open_count }}</a>
+        </div>
+      </div></div>
+    </div>
+    <div class="col-sm-6 col-lg-2">
       <div class="card"><div class="card-body">
         <div class="text-secondary">{% trans "Software in use" %}</div>
         <div class="h1 mb-0"><a href="{% url 'plugins:netbox_patchmap:software_list' %}">{{ software_count }}</a></div>
       </div></div>
     </div>
-    <div class="col-sm-6 col-lg-3">
+    <div class="col-sm-6 col-lg-2">
       <div class="card"><div class="card-body">
-        <div class="text-secondary">{% trans "Installations (active) on hosts" %}</div>
+        <div class="text-secondary">{% trans "Installations / hosts" %}</div>
         <div class="h1 mb-0"><a href="{% url 'plugins:netbox_patchmap:installation_list' %}?status=active">{{ installation_count }}</a> <span class="h3 text-secondary">/ {{ host_count }}</span></div>
       </div></div>
     </div>
-    <div class="col-sm-6 col-lg-3">
+    <div class="col-sm-6 col-lg-2">
       <div class="card"><div class="card-body">
-        <div class="text-secondary">{% trans "Software on more than one version" %}</div>
+        <div class="text-secondary">{% trans "On several versions" %}</div>
         <div class="h1 mb-0 {% if spread_count %}text-orange{% endif %}">{{ spread_count }}</div>
       </div></div>
     </div>
-    <div class="col-sm-6 col-lg-3">
+    <div class="col-sm-6 col-lg-2">
       <div class="card"><div class="card-body">
-        <div class="text-secondary">{% blocktrans %}Stale (not seen for {{ stale_days }} days){% endblocktrans %}</div>
+        <div class="text-secondary">{% blocktrans %}Stale ({{ stale_days }} days){% endblocktrans %}</div>
         <div class="h1 mb-0"><a class="{% if stale_count %}text-red{% endif %}" href="{% url 'plugins:netbox_patchmap:installation_list' %}?status=active&stale=true">{{ stale_count }}</a></div>
       </div></div>
     </div>
   </div>
+
+  {% if open_matches %}
+    <div class="card">
+      <h2 class="card-header">{% trans "Open advisories, P1 and P2" %}</h2>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead><tr><th>{% trans "Priority" %}</th><th>{% trans "Status" %}</th><th>{% trans "Advisory" %}</th><th>{% trans "Installation" %}</th><th>{% trans "Runs on" %}</th></tr></thead>
+          <tbody>
+            {% for m in open_matches %}
+              <tr>
+                <td>{% badge m.get_priority_display bg_color=m.get_priority_color %}</td>
+                <td>{% badge m.get_status_display bg_color=m.get_status_color %}</td>
+                <td><a href="{{ m.advisory.get_absolute_url }}">{{ m.advisory }}</a> <span class="small text-secondary">{{ m.advisory.title|truncatechars:80 }}</span></td>
+                <td><a href="{{ m.installation.get_absolute_url }}">{{ m.installation.software }} {{ m.installation.version }}</a></td>
+                <td>{{ m.installation.host|linkify }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
 
   <div class="row">
     <div class="col-lg-8">

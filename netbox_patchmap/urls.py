@@ -10,4 +10,8 @@ urlpatterns = [
     path('software/<int:pk>/', include(get_model_urls('netbox_patchmap', 'software'))),
     path('installations/', include(get_model_urls('netbox_patchmap', 'installation', detail=False))),
     path('installations/<int:pk>/', include(get_model_urls('netbox_patchmap', 'installation'))),
+    path('advisories/', include(get_model_urls('netbox_patchmap', 'advisory', detail=False))),
+    path('advisories/<int:pk>/', include(get_model_urls('netbox_patchmap', 'advisory'))),
+    path('matches/', include(get_model_urls('netbox_patchmap', 'advisorymatch', detail=False))),
+    path('matches/<int:pk>/', include(get_model_urls('netbox_patchmap', 'advisorymatch'))),
 ]

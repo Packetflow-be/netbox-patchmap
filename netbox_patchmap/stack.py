@@ -54,7 +54,7 @@ def host_rows(host, queryset=None):
     rows = []
     for pk in roots:
         _walk(pk, nodes, edges, host, rows)
-    return rows
+    return _with_advisories(rows)
 
 
 def dependency_rows(installation, relation='depends_on'):
@@ -63,6 +63,21 @@ def dependency_rows(installation, relation='depends_on'):
     rows = []
     for child in edges.get(installation.pk, []):
         _walk(child, nodes, edges, installation.host, rows)
+    return _with_advisories(rows)
+
+
+def _with_advisories(rows):
+    """Open advisory matches per row: count and the highest priority."""
+    from .choices import MatchStatusChoices
+    from .models import AdvisoryMatch
+    ids = [r['installation'].pk for r in rows]
+    found = {}
+    for iid, prio in AdvisoryMatch.objects.filter(installation_id__in=ids, status__in=MatchStatusChoices.OPEN) \
+            .values_list('installation_id', 'priority'):
+        n, top = found.get(iid, (0, 'p9'))
+        found[iid] = (n + 1, min(top, prio))
+    for r in rows:
+        r['open'], r['priority'] = found.get(r['installation'].pk, (0, ''))
     return rows
 
 

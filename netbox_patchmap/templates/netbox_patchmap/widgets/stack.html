@@ -2,6 +2,14 @@
 {% if denied %}
   <p class="text-muted p-2"><i class="mdi mdi-lock-outline"></i> {% trans "No permission to view installations." %}</p>
 {% elif rows %}
+  {% if open_count %}
+    <a href="{% url 'plugins:netbox_patchmap:advisorymatch_list' %}?open=true" class="list-group-item list-group-item-action px-1 py-2 d-block">
+      <i class="mdi mdi-shield-alert-outline"></i> {% trans "Open advisories" %}:
+      {% if p1_count %}<span class="badge text-bg-red">{{ p1_count }} P1</span>{% endif %}
+      {% if p2_count %}<span class="badge text-bg-orange">{{ p2_count }} P2</span>{% endif %}
+      <span class="badge text-bg-secondary">{{ open_count }}</span>
+    </a>
+  {% endif %}
   <div class="list-group list-group-flush">
     {% for row in rows %}
       <a href="{{ row.software.get_absolute_url }}" class="list-group-item list-group-item-action px-1 py-2">

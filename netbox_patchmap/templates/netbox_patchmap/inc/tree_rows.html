@@ -7,6 +7,9 @@
         <a href="{{ inst.get_absolute_url }}">{{ inst.software }}</a>
         {% if inst.instance %}<span class="text-secondary small">({{ inst.instance }})</span>{% endif %}
         {% if row.cycle %}<span class="badge text-bg-warning">{% trans "dependency loop" %}</span>{% endif %}
+        {% if row.open %}<a href="{% url 'plugins:netbox_patchmap:advisorymatch_list' %}?installation_id={{ inst.pk }}&open=true"
+           class="badge {% if row.priority == 'p1' %}text-bg-red{% elif row.priority == 'p2' %}text-bg-orange{% else %}text-bg-yellow{% endif %}"
+           title="{% trans "Open advisories" %}"><i class="mdi mdi-shield-alert-outline"></i> {{ row.open }}</a>{% endif %}
         {% if inst.is_stale %}<span class="badge text-bg-red" title="{% trans "Reported by automation, not seen recently" %}">{% trans "stale" %}</span>{% endif %}
       </td>
       <td class="font-monospace">{{ inst.version|placeholder }}</td>

@@ -17,10 +17,23 @@ from utilities.forms.rendering import FieldSet
 from utilities.forms.widgets import DateTimePicker
 from virtualization.models import VirtualMachine
 
-from .choices import InstallationSourceChoices, InstallationStatusChoices, SoftwareKindChoices
-from .models import Installation, Software
+from .choices import (
+    AdvisorySourceChoices,
+    InstallationSourceChoices,
+    InstallationStatusChoices,
+    MatchStatusChoices,
+    PriorityChoices,
+    SeverityChoices,
+    SoftwareKindChoices,
+)
+from .models import Advisory, AdvisoryMatch, Installation, Software
 
 __all__ = (
+    'AdvisoryFilterForm',
+    'AdvisoryForm',
+    'AdvisoryMatchBulkEditForm',
+    'AdvisoryMatchFilterForm',
+    'AdvisoryMatchForm',
     'InstallationBulkEditForm',
     'InstallationFilterForm',
     'InstallationForm',
@@ -171,4 +184,100 @@ class InstallationFilterForm(PrimaryModelFilterSetForm):
     virtual_machine_id = DynamicModelMultipleChoiceField(
         queryset=VirtualMachine.objects.all(), required=False, label=_('Virtual machine'),
     )
+    tag = TagFilterField(model)
+
+
+#
+# Advisories
+#
+
+class AdvisoryForm(PrimaryModelForm):
+    fieldsets = (
+        FieldSet('identifier', 'source', 'title', 'document_url', 'severity', 'cvss', 'cves', 'published', 'tags',
+                 name=_('Advisory')),
+        FieldSet('summary', name=_('Summary')),
+    )
+
+    class Meta:
+        model = Advisory
+        fields = ('identifier', 'source', 'title', 'document_url', 'severity', 'cvss', 'cves', 'published', 'summary',
+                  'description', 'owner', 'comments', 'tags')
+        widgets = {'published': DateTimePicker()}
+
+
+class AdvisoryFilterForm(PrimaryModelFilterSetForm):
+    model = Advisory
+    fieldsets = (
+        FieldSet('q', 'filter_id', 'tag'),
+        FieldSet('source', 'severity', 'cve', 'known_exploited', 'open', 'software_id', name=_('Advisory')),
+    )
+    source = forms.MultipleChoiceField(label=_('Source'), choices=AdvisorySourceChoices, required=False)
+    severity = forms.MultipleChoiceField(label=_('Severity'), choices=SeverityChoices, required=False)
+    cve = forms.CharField(label=_('CVE'), required=False)
+    known_exploited = forms.NullBooleanField(label=_('Known exploited'), required=False, widget=forms.Select(
+        choices=((None, '---------'), (True, _('Yes')), (False, _('No')))))
+    open = forms.NullBooleanField(label=_('Open on an installation'), required=False, widget=forms.Select(
+        choices=((None, '---------'), (True, _('Yes')), (False, _('No')))))
+    software_id = DynamicModelMultipleChoiceField(queryset=Software.objects.all(), required=False,
+                                                  label=_('Software'))
+    tag = TagFilterField(model)
+
+
+class AdvisoryMatchForm(PrimaryModelForm):
+    advisory = DynamicModelChoiceField(label=_('Advisory'), queryset=Advisory.objects.all())
+    installation = DynamicModelChoiceField(label=_('Installation'), queryset=Installation.objects.all())
+
+    fieldsets = (
+        FieldSet('advisory', 'installation', 'status', 'priority', 'reviewed', 'description', 'tags',
+                 name=_('Match')),
+    )
+
+    class Meta:
+        model = AdvisoryMatch
+        fields = ('advisory', 'installation', 'status', 'priority', 'reviewed', 'description', 'owner', 'comments',
+                  'tags')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.instance.pk:
+            self.initial.setdefault('reviewed', True)
+
+    def clean(self):
+        super().clean()
+        # A person who changes the status reviewed it: the import keeps it from now on
+        if self.instance.pk and 'status' in self.changed_data:
+            self.cleaned_data['reviewed'] = True
+        return self.cleaned_data
+
+
+class AdvisoryMatchBulkEditForm(PrimaryModelBulkEditForm):
+    status = forms.ChoiceField(label=_('Status'), choices=add_blank_choice(MatchStatusChoices), required=False)
+    reviewed = forms.NullBooleanField(label=_('Reviewed'), required=False, widget=forms.Select(
+        choices=((None, '---------'), (True, _('Yes')), (False, _('No')))))
+
+    model = AdvisoryMatch
+    fieldsets = (FieldSet('status', 'reviewed', 'description'),)
+    nullable_fields = ('description', 'comments')
+
+
+class AdvisoryMatchFilterForm(PrimaryModelFilterSetForm):
+    model = AdvisoryMatch
+    fieldsets = (
+        FieldSet('q', 'filter_id', 'tag'),
+        FieldSet('open', 'status', 'priority', 'known_exploited', 'reviewed', name=_('Match')),
+        FieldSet('software_id', 'device_id', 'virtual_machine_id', name=_('Where')),
+    )
+    open = forms.NullBooleanField(label=_('Open'), required=False, widget=forms.Select(
+        choices=((None, '---------'), (True, _('Yes')), (False, _('No')))))
+    status = forms.MultipleChoiceField(label=_('Status'), choices=MatchStatusChoices, required=False)
+    priority = forms.MultipleChoiceField(label=_('Priority'), choices=PriorityChoices, required=False)
+    known_exploited = forms.NullBooleanField(label=_('Known exploited'), required=False, widget=forms.Select(
+        choices=((None, '---------'), (True, _('Yes')), (False, _('No')))))
+    reviewed = forms.NullBooleanField(label=_('Reviewed'), required=False, widget=forms.Select(
+        choices=((None, '---------'), (True, _('Yes')), (False, _('No')))))
+    software_id = DynamicModelMultipleChoiceField(queryset=Software.objects.all(), required=False,
+                                                  label=_('Software'))
+    device_id = DynamicModelMultipleChoiceField(queryset=Device.objects.all(), required=False, label=_('Device'))
+    virtual_machine_id = DynamicModelMultipleChoiceField(queryset=VirtualMachine.objects.all(), required=False,
+                                                         label=_('Virtual machine'))
     tag = TagFilterField(model)

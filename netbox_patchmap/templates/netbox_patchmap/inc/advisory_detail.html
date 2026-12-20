@@ -1,0 +1,32 @@
+{% extends "ui/panels/_base.html" %}
+{% load i18n %}
+
+{% block panel_content %}
+  <div class="card-body">
+    {% if object.summary %}<p>{{ object.summary }}</p>{% endif %}
+    <h3 class="h5">{% trans "CVEs" %}</h3>
+    <p>
+      {% for cve in object.cves %}
+        <a href="https://www.cve.org/CVERecord?id={{ cve }}" target="_blank" rel="noopener"
+           class="badge {% if cve in object.kev %}text-bg-red{% else %}text-bg-secondary{% endif %} font-monospace"
+           {% if cve in object.kev %}title="{% trans "Known exploited (CISA KEV)" %}"{% endif %}>{{ cve }}</a>
+      {% empty %}<span class="text-muted">{% trans "None listed" %}</span>{% endfor %}
+    </p>
+    {% if object.kev %}
+      <p class="small text-red">{% trans "Known exploited:" %}
+        {% for cve, product in object.kev.items %}{{ cve }} ({{ product }}){% if not forloop.last %}, {% endif %}{% endfor %}</p>
+    {% endif %}
+  </div>
+  {% if object.products %}
+    <div class="table-responsive">
+      <table class="table table-sm mb-0">
+        <thead><tr><th>{% trans "Product" %}</th><th>{% trans "Affected" %}</th></tr></thead>
+        <tbody>
+          {% for p in object.products %}
+            <tr><td class="small">{{ p.name }}</td><td class="font-monospace small">{{ p.range|default:"—" }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+{% endblock panel_content %}

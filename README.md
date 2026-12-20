@@ -9,11 +9,20 @@ A patch map for NetBox: what runs where, the software on each device and virtual
 | **Software → Overview** | per software the versions in use (newest green, older orange), on how many hosts, how many stale; recent changes |
 | **Software** (list, detail) | products: vendor, kind, package URL, CPE, endoflife.date id, advisory regex; versions in use; where it runs |
 | **Installations** (list, detail) | one software on one host: version, instance, status, depends on / required by (trees), services (ports), source, last seen |
-| Dashboard widget **Software stack** | versions in use per software, spread and stale first |
+| Dashboard widget **Software stack** | versions in use per software, spread and stale first; open advisories (P1/P2) |
+| **Advisories** (list, detail) and **Open on installations** | security advisories for the software in use (CERT-Bund WID CSAF, GitHub advisories), judged per installation: *affected* / *check* / *fixed* / *not affected*, priority P1 (a CVE CISA lists as exploited for that product) / P2 (critical, CVSS ≥ 9, EPSS ≥ 0.1) / P3; a status a person sets is kept |
 
 Installations are meant to be reported by automation (source `ansible` or `api`, `last_seen` set on every run);
 manual ones never go stale. REST API under `/api/plugins/patchmap/` (`software/`, `installations/`), filterable by
 `device`, `virtual_machine`, `software`, `version`, `status`, `source`, `stale`, `depends_on_id`, `required_by_id`.
+
+## Advisories
+
+A system job imports them twice a day (or `manage.py patchmap_advisories`), only for software that has an
+`advisory_match` regex and an active installation, and judges each against those installations' versions.
+Ubuntu/Debian builds (recognised from the package version in the description) are never *affected* from upstream
+version ranges, because distributions backport fixes: they stay *check*. NetBox needs outbound HTTPS to
+wid.cert-bund.de, cisa.gov, api.first.org and api.github.com.
 
 ## Install
 
@@ -23,7 +32,11 @@ pip install netbox-patchmap
 
 ```python
 PLUGINS = ['netbox_patchmap']
-PLUGINS_CONFIG = {'netbox_patchmap': {'stale_days': 2}}  # days without a report before an automated record is stale
+PLUGINS_CONFIG = {'netbox_patchmap': {
+    'stale_days': 2,           # days without a report before an automated record is stale
+    'advisories_days': 90,     # the first advisory import looks this far back
+    'github_advisories': True,
+}}
 ```
 
 Then `manage.py migrate`. NetBox 4.7 (4.8 untested).

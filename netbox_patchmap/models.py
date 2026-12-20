@@ -1,5 +1,6 @@
 import datetime
 
+from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
@@ -9,10 +10,18 @@ from django.utils.translation import gettext_lazy as _
 from netbox.models import PrimaryModel
 from netbox.plugins import get_plugin_config
 
-from .choices import InstallationSourceChoices, InstallationStatusChoices, SoftwareKindChoices
+from .choices import (
+    AdvisorySourceChoices,
+    InstallationSourceChoices,
+    InstallationStatusChoices,
+    MatchStatusChoices,
+    PriorityChoices,
+    SeverityChoices,
+    SoftwareKindChoices,
+)
 from .versions import version_key
 
-__all__ = ('Installation', 'Software')
+__all__ = ('Advisory', 'AdvisoryMatch', 'Installation', 'Software')
 
 
 class Software(PrimaryModel):
@@ -181,3 +190,79 @@ class Installation(PrimaryModel):
                         return dep
                     todo.append(nxt)
         return None
+
+
+class Advisory(PrimaryModel):
+    """A security advisory (CSAF document, GitHub advisory or one entered by hand)."""
+    identifier = models.CharField(verbose_name=_('identifier'), max_length=100, unique=True,
+                                  help_text=_('e.g. WID-SEC-W-2026-5183 or GHSA-xxxx-xxxx-xxxx'))
+    source = models.CharField(verbose_name=_('source'), max_length=30, choices=AdvisorySourceChoices,
+                              default=AdvisorySourceChoices.MANUAL)
+    title = models.CharField(verbose_name=_('title'), max_length=300)
+    document_url = models.URLField(verbose_name=_('document'), max_length=500, blank=True)
+    severity = models.CharField(verbose_name=_('severity'), max_length=30, choices=SeverityChoices, blank=True)
+    cvss = models.DecimalField(verbose_name=_('CVSS'), max_digits=3, decimal_places=1, blank=True, null=True)
+    epss = models.FloatField(verbose_name=_('EPSS'), blank=True, null=True,
+                             help_text=_('Highest exploit probability of its CVEs (FIRST EPSS)'))
+    cves = ArrayField(base_field=models.CharField(max_length=30), verbose_name=_('CVEs'), blank=True, default=list)
+    kev = models.JSONField(verbose_name=_('known exploited'), blank=True, default=dict,
+                           help_text=_('CVEs CISA KEV lists, with the vendor and product it names'))
+    products = models.JSONField(verbose_name=_('products'), blank=True, default=list,
+                                help_text=_('Affected products: name, version range, CVEs'))
+    summary = models.TextField(verbose_name=_('summary'), blank=True)
+    published = models.DateTimeField(verbose_name=_('published'), blank=True, null=True)
+    updated = models.DateTimeField(verbose_name=_('updated'), blank=True, null=True)
+
+    class Meta:
+        ordering = ('-published', 'identifier')
+        verbose_name = _('advisory')
+        verbose_name_plural = _('advisories')
+
+    def __str__(self):
+        return self.identifier
+
+    def get_severity_color(self):
+        return SeverityChoices.colors.get(self.severity)
+
+    def get_source_color(self):
+        return AdvisorySourceChoices.colors.get(self.source)
+
+
+class AdvisoryMatch(PrimaryModel):
+    """An advisory judged against one installation: is this one affected?"""
+    advisory = models.ForeignKey(to=Advisory, on_delete=models.CASCADE, related_name='matches',
+                                 verbose_name=_('advisory'))
+    installation = models.ForeignKey(to=Installation, on_delete=models.CASCADE, related_name='advisory_matches',
+                                     verbose_name=_('installation'))
+    status = models.CharField(verbose_name=_('status'), max_length=30, choices=MatchStatusChoices,
+                              default=MatchStatusChoices.CHECK)
+    priority = models.CharField(verbose_name=_('priority'), max_length=10, choices=PriorityChoices,
+                                default=PriorityChoices.P3)
+    cves = ArrayField(base_field=models.CharField(max_length=30), verbose_name=_('CVEs'), blank=True, default=list)
+    known_exploited = models.BooleanField(verbose_name=_('known exploited'), default=False)
+    reviewed = models.BooleanField(
+        verbose_name=_('reviewed'), default=False,
+        help_text=_('A person set the status: the import keeps it (priority and CVEs still update)'),
+    )
+
+    class Meta:
+        ordering = ('priority', '-advisory__published', 'installation')
+        verbose_name = _('advisory match')
+        verbose_name_plural = _('advisory matches')
+        constraints = (
+            models.UniqueConstraint(fields=('advisory', 'installation'),
+                                    name='netbox_patchmap_advisorymatch_unique'),
+        )
+
+    def __str__(self):
+        return f'{self.advisory} / {self.installation}'
+
+    @property
+    def is_open(self):
+        return self.status in MatchStatusChoices.OPEN
+
+    def get_status_color(self):
+        return MatchStatusChoices.colors.get(self.status)
+
+    def get_priority_color(self):
+        return PriorityChoices.colors.get(self.priority)

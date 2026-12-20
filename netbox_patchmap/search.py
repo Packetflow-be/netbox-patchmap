@@ -1,6 +1,6 @@
 from netbox.search import SearchIndex
 
-from .models import Installation, Software
+from .models import Advisory, Installation, Software
 
 
 class SoftwareIndex(SearchIndex):
@@ -27,4 +27,14 @@ class InstallationIndex(SearchIndex):
     display_attrs = ('software', 'version', 'device', 'virtual_machine', 'status')
 
 
-indexes = (SoftwareIndex, InstallationIndex)
+class AdvisoryIndex(SearchIndex):
+    model = Advisory
+    fields = (
+        ('identifier', 100),
+        ('title', 300),
+        ('summary', 5000),
+    )
+    display_attrs = ('severity', 'published', 'title')
+
+
+indexes = (SoftwareIndex, InstallationIndex, AdvisoryIndex)

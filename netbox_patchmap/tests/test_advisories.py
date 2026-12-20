@@ -1,0 +1,175 @@
+from django.urls import reverse
+
+from utilities.testing import APITestCase, TestCase, create_test_device, create_test_virtualmachine
+
+from netbox_patchmap import advisories as adv
+from netbox_patchmap.importer import rematch, run
+from netbox_patchmap.models import Advisory, AdvisoryMatch, Installation, Software
+
+
+class EngineTest(TestCase):
+    def test_judge(self):
+        self.assertEqual(adv.judge('8.0.0', ['<7.0.29', '<8.0.1']), 'affected')
+        self.assertEqual(adv.judge('8.0.1', ['<7.0.29', '<8.0.1']), 'fixed')
+        self.assertEqual(adv.judge('8.0.0', ['<7.0.29', '<7.4.13']), 'fixed')
+        self.assertEqual(adv.judge('6.0.5', ['<7.0.29']), 'affected')
+        self.assertEqual(adv.judge('7.4.9', ['<=7.4.9']), 'affected')
+        self.assertEqual(adv.judge('', ['<8.0.1']), 'check')
+        self.assertEqual(adv.judge('8.0.0', []), 'check')
+
+    def test_distro_build_never_affected(self):
+        self.assertEqual(adv.judge('9.6', ['<9.7'], distro_build=True), 'check')
+        self.assertEqual(adv.judge('9.8', ['<9.7'], distro_build=True), 'fixed')
+        self.assertTrue(adv.DISTRO_BUILD.search('package openssh-server 1:9.6p1-3ubuntu13.14'))
+        self.assertTrue(adv.DISTRO_BUILD.search('package nginx 1.26.3-3+deb13u1'))
+        self.assertFalse(adv.DISTRO_BUILD.search('package zabbix-agent2 1:8.0.0-1+ubuntu24.04'[:28]))
+
+    def test_kev_only_for_the_named_product(self):
+        kev = {'CVE-1': 'Fortinet FortiWeb', 'CVE-2': 'Fortinet FortiOS'}
+        self.assertEqual(adv.kev_hits(['CVE-1', 'CVE-2'], kev, r'(?i)fortios'), ['CVE-2'])
+        self.assertEqual(adv.priority([], 'critical', None, None), 'p2')
+        self.assertEqual(adv.priority(['CVE-2'], 'low', None, None), 'p1')
+        self.assertEqual(adv.priority([], 'medium', 5.0, 0.2), 'p2')
+        self.assertEqual(adv.priority([], 'medium', 5.0, 0.01), 'p3')
+
+    def test_csaf_products_and_github_repo(self):
+        products = adv.csaf_products(DOC)
+        self.assertIn({'name': 'Zabbix / Zabbix / <8.0.1', 'range': '<8.0.1', 'cves': ['CVE-2026-1']}, products)
+        self.assertEqual(adv.github_repo('pkg:github/netbox-community/netbox@4.7.7'), 'netbox-community/netbox')
+        self.assertEqual(adv.github_repo('pkg:deb/ubuntu/redis'), '')
+
+
+DOC = {
+    'document': {'title': 'Zabbix: Schwachstelle', 'aggregate_severity': {'text': 'hoch'},
+                 'tracking': {'initial_release_date': '2026-12-18T10:00:00Z',
+                              'current_release_date': '2026-12-19T10:00:00Z'},
+                 'notes': [{'category': 'summary', 'text': 'Ein Angreifer kann...'}]},
+    'product_tree': {'branches': [{'category': 'vendor', 'name': 'Zabbix', 'branches': [
+        {'category': 'product_name', 'name': 'Zabbix', 'branches': [
+            {'category': 'product_version_range', 'name': '<8.0.1', 'product': {'product_id': 'T1'}},
+            {'category': 'product_version', 'name': '8.0.1', 'product': {'product_id': 'T1-fixed'}}]}]}]},
+    'vulnerabilities': [{'cve': 'CVE-2026-1', 'product_status': {'known_affected': ['T1']}}],
+}
+FEED = {'feed': {'entry': [
+    {'id': 'WID-SEC-W-2026-0001', 'published': '2026-12-18T10:00:00Z', 'updated': '2026-12-19T10:00:00Z',
+     'content': {'src': 'https://wid/doc1.json'},
+     'category': [{'scheme': 'x?product_name', 'term': 'Zabbix'}]},
+    {'id': 'WID-SEC-W-2026-0002', 'published': '2026-12-18T10:00:00Z', 'updated': '2026-12-19T10:00:00Z',
+     'content': {'src': 'https://wid/doc2.json'},
+     'category': [{'scheme': 'x?product_name', 'term': 'Something else'}]},
+]}}
+GHSA = [{'ghsa_id': 'GHSA-aaaa-bbbb-cccc', 'cve_id': 'CVE-2026-9', 'summary': 'NetBox XSS', 'severity': 'high',
+         'html_url': 'https://github.com/advisories/GHSA-aaaa-bbbb-cccc', 'published_at': '2026-12-08T00:00:00Z',
+         'updated_at': '2026-12-08T00:00:00Z', 'cvss': {'score': 7.1},
+         'vulnerabilities': [{'vulnerable_version_range': '>= 4.7.0, < 4.7.8'}]}]
+
+
+def fetcher(url, **kwargs):
+    if 'bsi-wid' in url:
+        return FEED
+    if url == 'https://wid/doc1.json':
+        return DOC
+    if 'known_exploited' in url:
+        return {'vulnerabilities': [{'cveID': 'CVE-2026-1', 'vendorProject': 'Zabbix', 'product': 'Zabbix'}]}
+    if 'epss' in url:
+        return {'data': [{'cve': 'CVE-2026-1', 'epss': '0.02'}]}
+    if 'security-advisories' in url:
+        return GHSA
+    raise AssertionError(f'unexpected fetch {url}')
+
+
+class ImportTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        vm = create_test_virtualmachine('zab01')
+        pi = create_test_device('gw0001')
+        zbx = Software.objects.create(name='Zabbix server', slug='zabbix-server', advisory_match=r'(?i)\bzabbix\b')
+        nb = Software.objects.create(name='NetBox', slug='netbox', advisory_match=r'(?i)\bnetbox\b',
+                                     purl='pkg:github/netbox-community/netbox')
+        cls.zab = Installation.objects.create(software=zbx, version='8.0.0', virtual_machine=vm)
+        cls.zpi = Installation.objects.create(software=zbx, version='8.0.1', device=pi)
+        cls.nb = Installation.objects.create(software=nb, version='4.7.7', virtual_machine=vm)
+
+    def test_run(self):
+        result = run(fetcher=fetcher, log=lambda m: None, days=3650)
+        self.assertEqual(result['advisories'], 2)  # the WID one naming Zabbix, the GitHub one; not doc2
+        wid = Advisory.objects.get(identifier='WID-SEC-W-2026-0001')
+        self.assertEqual((wid.severity, wid.cves, wid.kev), ('high', ['CVE-2026-1'], {'CVE-2026-1': 'Zabbix Zabbix'}))
+        on_vm = AdvisoryMatch.objects.get(advisory=wid, installation=self.zab)
+        self.assertEqual((on_vm.status, on_vm.priority, on_vm.known_exploited), ('affected', 'p1', True))
+        self.assertEqual(AdvisoryMatch.objects.get(advisory=wid, installation=self.zpi).status, 'fixed')
+        gh = AdvisoryMatch.objects.get(advisory__identifier='GHSA-aaaa-bbbb-cccc', installation=self.nb)
+        self.assertEqual((gh.status, gh.priority), ('affected', 'p3'))
+
+    def test_reviewed_status_kept_and_upgrade_fixes(self):
+        run(fetcher=fetcher, log=lambda m: None, days=3650)
+        match = AdvisoryMatch.objects.get(advisory__identifier='GHSA-aaaa-bbbb-cccc', installation=self.nb)
+        match.status, match.reviewed = 'not_affected', True
+        match.save()
+        Installation.objects.filter(pk=self.zab.pk).update(version='8.0.1')
+        rematch()
+        match.refresh_from_db()
+        self.assertEqual(match.status, 'not_affected')
+        self.assertEqual(AdvisoryMatch.objects.get(advisory__identifier='WID-SEC-W-2026-0001',
+                                                   installation=self.zab).status, 'fixed')
+
+    def test_second_run_fetches_no_unchanged_documents(self):
+        run(fetcher=fetcher, log=lambda m: None, days=3650)
+        seen = []
+
+        def counting(url, **kwargs):
+            seen.append(url)
+            return fetcher(url, **kwargs)
+        run(fetcher=counting, log=lambda m: None)
+        self.assertNotIn('https://wid/doc1.json', seen)
+
+
+class AdvisoryPagesTest(TestCase):
+    user_permissions = ('netbox_patchmap.view_advisory', 'netbox_patchmap.view_advisorymatch',
+                        'netbox_patchmap.view_installation', 'netbox_patchmap.view_software',
+                        'virtualization.view_virtualmachine')
+
+    @classmethod
+    def setUpTestData(cls):
+        vm = create_test_virtualmachine('zab01')
+        zbx = Software.objects.create(name='Zabbix server', slug='zabbix-server', advisory_match=r'(?i)\bzabbix\b')
+        cls.inst = Installation.objects.create(software=zbx, version='8.0.0', virtual_machine=vm)
+        cls.vm = vm
+        cls.adv = Advisory.objects.create(identifier='WID-SEC-W-2026-0001', title='Zabbix: Schwachstelle',
+                                          severity='critical', cves=['CVE-2026-1'], kev={'CVE-2026-1': 'Zabbix'},
+                                          products=[{'name': 'Zabbix', 'range': '<8.0.1', 'cves': ['CVE-2026-1']}])
+        AdvisoryMatch.objects.create(advisory=cls.adv, installation=cls.inst, status='affected', priority='p1',
+                                     known_exploited=True, cves=['CVE-2026-1'])
+
+    def test_pages(self):
+        for url in (reverse('plugins:netbox_patchmap:advisory_list'), self.adv.get_absolute_url(),
+                    reverse('plugins:netbox_patchmap:advisorymatch_list') + '?open=true',
+                    self.inst.get_absolute_url(), reverse('plugins:netbox_patchmap:overview'),
+                    reverse('virtualization:virtualmachine_patchmap', kwargs={'pk': self.vm.pk})):
+            r = self.client.get(url)
+            self.assertHttpStatus(r, 200)
+            # the installation's advisories panel loads by htmx: its frame is there, the rows come later
+            expected = ('mdi-shield-alert' if 'virtual-machines' in url else
+                        'Open advisories' if 'installations' in url else 'WID-SEC-W-2026-0001')
+            self.assertIn(expected, r.content.decode())
+
+    def test_overview_counts(self):
+        r = self.client.get(reverse('plugins:netbox_patchmap:overview'))
+        self.assertEqual((r.context['p1_count'], r.context['open_count']), (1, 1))
+
+
+class AdvisoryAPITest(APITestCase):
+    def test_list_and_filter(self):
+        self.add_permissions('netbox_patchmap.view_advisorymatch', 'netbox_patchmap.view_advisory')
+        vm = create_test_virtualmachine('zab01')
+        sw = Software.objects.create(name='Zabbix', slug='zabbix')
+        inst = Installation.objects.create(software=sw, version='8.0.0', virtual_machine=vm)
+        a = Advisory.objects.create(identifier='WID-1', title='t', cves=['CVE-2026-1'])
+        AdvisoryMatch.objects.create(advisory=a, installation=inst, status='affected', priority='p2')
+        AdvisoryMatch.objects.create(advisory=Advisory.objects.create(identifier='WID-2', title='t'),
+                                     installation=inst, status='fixed')
+        url = reverse('plugins-api:netbox_patchmap-api:advisorymatch-list')
+        r = self.client.get(f'{url}?open=true&virtual_machine_id={vm.pk}', **self.header)
+        self.assertEqual(r.data['count'], 1)
+        r = self.client.get(reverse('plugins-api:netbox_patchmap-api:advisory-list') + '?cve=cve-2026-1', **self.header)
+        self.assertEqual(r.data['count'], 1)

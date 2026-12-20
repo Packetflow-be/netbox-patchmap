@@ -34,5 +34,15 @@ menu = PluginMenu(
                 permissions=['netbox_patchmap.view_software'], buttons=_buttons('software'),
             ),
         )),
+        (_('Advisories'), (
+            PluginMenuItem(
+                link='plugins:netbox_patchmap:advisorymatch_list', link_text=_('Open on installations'),
+                permissions=['netbox_patchmap.view_advisorymatch'],
+            ),
+            PluginMenuItem(
+                link='plugins:netbox_patchmap:advisory_list', link_text=_('Advisories'),
+                permissions=['netbox_patchmap.view_advisory'],
+            ),
+        )),
     ),
 )

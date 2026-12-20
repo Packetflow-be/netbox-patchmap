@@ -24,8 +24,6 @@ fields and is tested on 4.6; the newer software-inventory plugins sit on NetBox 
    a version command per service role (NetBox release file, venv `pip freeze`, `zabbix_server -V`, …) and the
    dependencies the role knows (NetBox → PostgreSQL, Redis, Python). Upsert by (software, host, instance), set
    `last_seen`; never deletes, marks *removed*.
-2. **Advisories**: CSAF import and matching against installations (CERT-Bund WID and other CSAF providers, GitHub advisories),
-   KEV/EPSS priority, status per installation (affected / needs review / fixed / not affected), Zabbix item for
-   open P1s.
+2. **Advisories** (done in 0.1.0): more CSAF providers; a Zabbix item for open P1s.
 3. **End of life**: endoflife.date per `eol_product`, end-of-support dates on the overview.
 4. **Patching**: patch schedules per host or software, read by the patch automation from NetBox.

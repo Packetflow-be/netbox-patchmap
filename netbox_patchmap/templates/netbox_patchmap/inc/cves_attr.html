@@ -1,0 +1,1 @@
+{% for cve in value %}<a href="https://www.cve.org/CVERecord?id={{ cve }}" target="_blank" rel="noopener" class="font-monospace">{{ cve }}</a>{% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}

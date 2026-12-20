@@ -15,9 +15,9 @@ from utilities.views import ContentTypePermissionRequiredMixin, ViewTab, registe
 from virtualization.models import VirtualMachine
 
 from . import filtersets, forms, tables
-from .choices import InstallationStatusChoices
+from .choices import InstallationStatusChoices, MatchStatusChoices
 from .filtersets import stale_q
-from .models import Installation, Software
+from .models import Advisory, AdvisoryMatch, Installation, Software
 from .stack import dependency_rows, host_rows
 from .versions import version_key
 
@@ -172,6 +172,14 @@ class InstallationView(generic.ObjectView):
     template_name = 'generic/object.html'
     layout = layout.SimpleLayout(
         left_panels=[InstallationPanel(), RecordPanel(), TagsPanel()],
+        bottom_panels=[
+            panels.ObjectsTablePanel(
+                'netbox_patchmap.advisorymatch',
+                filters={'installation_id': lambda ctx: ctx['object'].pk, 'open': 'true'},
+                exclude_columns=['installation', 'host'],
+                title=_('Open advisories'),
+            ),
+        ],
         right_panels=[
             TreePanel('depends_on', _('Depends on nothing recorded.'), title=_('Depends on')),
             TreePanel('required_by', _('Nothing recorded needs it.'), title=_('Required by')),
@@ -281,7 +289,15 @@ def overview_context(user):
     hosts = (active.exclude(device=None).values('device').distinct().count()
              + active.exclude(virtual_machine=None).values('virtual_machine').distinct().count())
     cutoff = timezone.now() - datetime.timedelta(days=7)
+    open_matches = AdvisoryMatch.objects.restrict(user, 'view').filter(
+        status__in=MatchStatusChoices.OPEN, installation__status=InstallationStatusChoices.ACTIVE)
     return {
+        'p1_count': open_matches.filter(priority='p1').count(),
+        'p2_count': open_matches.filter(priority='p2').count(),
+        'open_count': open_matches.count(),
+        'open_matches': open_matches.exclude(priority='p3').select_related(
+            'advisory', 'installation__software', 'installation__device', 'installation__virtual_machine')
+        .order_by('priority', '-advisory__published')[:20],
         'rows': rows,
         'software_count': len(rows),
         'installation_count': active.count(),
@@ -301,3 +317,140 @@ class OverviewView(ContentTypePermissionRequiredMixin, View):
 
     def get(self, request):
         return render(request, 'netbox_patchmap/overview.html', overview_context(request.user))
+
+
+#
+# Advisories
+#
+
+class AdvisoryPanel(panels.ObjectAttributesPanel):
+    identifier = attrs.TextAttr('identifier', copy_button=True)
+    title = attrs.TextAttr('title')
+    source = attrs.ChoiceAttr('source')
+    severity = attrs.ChoiceAttr('severity')
+    cvss = attrs.TextAttr('cvss', label=_('CVSS'))
+    epss = attrs.TextAttr('epss', label=_('EPSS'))
+    document_url = attrs.TemplatedAttr('document_url', label=_('Document'),
+                                       template_name='netbox_patchmap/inc/link_attr.html')
+    published = attrs.DateTimeAttr('published', spec='minutes')
+    updated = attrs.DateTimeAttr('updated', spec='minutes')
+
+
+class AdvisoryDetailPanel(panels.Panel):
+    """CVEs (known exploited marked), affected products with version ranges, summary."""
+    template_name = 'netbox_patchmap/inc/advisory_detail.html'
+    title = _('Details')
+
+
+@register_model_view(Advisory, 'list', path='', detail=False)
+class AdvisoryListView(generic.ObjectListView):
+    queryset = Advisory.objects.annotate(
+        open_count=Count('matches', filter=Q(matches__status__in=MatchStatusChoices.OPEN)))
+    filterset = filtersets.AdvisoryFilterSet
+    filterset_form = forms.AdvisoryFilterForm
+    table = tables.AdvisoryTable
+
+
+@register_model_view(Advisory)
+class AdvisoryView(generic.ObjectView):
+    queryset = Advisory.objects.all()
+    template_name = 'generic/object.html'
+    layout = layout.SimpleLayout(
+        left_panels=[AdvisoryPanel(), TagsPanel()],
+        right_panels=[AdvisoryDetailPanel(), CustomFieldsPanel(), panels.CommentsPanel()],
+        bottom_panels=[
+            panels.ObjectsTablePanel(
+                'netbox_patchmap.advisorymatch',
+                filters={'advisory_id': lambda ctx: ctx['object'].pk},
+                exclude_columns=['advisory', 'title', 'severity'],
+                title=_('Installations'),
+            ),
+        ],
+    )
+
+
+@register_model_view(Advisory, 'add', detail=False)
+@register_model_view(Advisory, 'edit')
+class AdvisoryEditView(generic.ObjectEditView):
+    queryset = Advisory.objects.all()
+    form = forms.AdvisoryForm
+
+
+@register_model_view(Advisory, 'delete')
+class AdvisoryDeleteView(generic.ObjectDeleteView):
+    queryset = Advisory.objects.all()
+
+
+@register_model_view(Advisory, 'bulk_delete', path='delete', detail=False)
+class AdvisoryBulkDeleteView(generic.BulkDeleteView):
+    queryset = Advisory.objects.all()
+    filterset = filtersets.AdvisoryFilterSet
+    table = tables.AdvisoryTable
+
+
+def match_queryset():
+    return AdvisoryMatch.objects.select_related(
+        'advisory', 'installation__software', 'installation__device', 'installation__virtual_machine')
+
+
+class MatchPanel(panels.ObjectAttributesPanel):
+    advisory = attrs.RelatedObjectAttr('advisory', linkify=True)
+    installation = attrs.RelatedObjectAttr('installation', linkify=True)
+    status = attrs.ChoiceAttr('status')
+    priority = attrs.ChoiceAttr('priority')
+    known_exploited = attrs.BooleanAttr('known_exploited', label=_('Known exploited'))
+    reviewed = attrs.BooleanAttr('reviewed')
+    cves = attrs.TemplatedAttr('cves', label=_('CVEs'), template_name='netbox_patchmap/inc/cves_attr.html')
+    description = attrs.TextAttr('description')
+
+
+@register_model_view(AdvisoryMatch, 'list', path='', detail=False)
+class AdvisoryMatchListView(generic.ObjectListView):
+    queryset = match_queryset()
+    filterset = filtersets.AdvisoryMatchFilterSet
+    filterset_form = forms.AdvisoryMatchFilterForm
+    table = tables.AdvisoryMatchTable
+
+
+@register_model_view(AdvisoryMatch)
+class AdvisoryMatchView(generic.ObjectView):
+    queryset = match_queryset()
+    template_name = 'generic/object.html'
+    layout = layout.SimpleLayout(
+        left_panels=[MatchPanel(), TagsPanel()],
+        right_panels=[CustomFieldsPanel(), panels.CommentsPanel()],
+    )
+
+
+@register_model_view(AdvisoryMatch, 'add', detail=False)
+@register_model_view(AdvisoryMatch, 'edit')
+class AdvisoryMatchEditView(generic.ObjectEditView):
+    queryset = AdvisoryMatch.objects.all()
+    form = forms.AdvisoryMatchForm
+
+
+@register_model_view(AdvisoryMatch, 'delete')
+class AdvisoryMatchDeleteView(generic.ObjectDeleteView):
+    queryset = AdvisoryMatch.objects.all()
+
+
+@register_model_view(AdvisoryMatch, 'bulk_edit', path='edit', detail=False)
+class AdvisoryMatchBulkEditView(generic.BulkEditView):
+    queryset = match_queryset()
+    filterset = filtersets.AdvisoryMatchFilterSet
+    table = tables.AdvisoryMatchTable
+    form = forms.AdvisoryMatchBulkEditForm
+
+    def post_save_operations(self, form, obj):
+        super().post_save_operations(form, obj)
+        # A status set by a person sticks: the import keeps reviewed matches' status
+        if form.cleaned_data.get('status') and not obj.reviewed:
+            obj.reviewed = True
+            obj.save(update_fields=['reviewed'])
+
+
+@register_model_view(AdvisoryMatch, 'bulk_delete', path='delete', detail=False)
+class AdvisoryMatchBulkDeleteView(generic.BulkDeleteView):
+    queryset = match_queryset()
+    filterset = filtersets.AdvisoryMatchFilterSet
+    table = tables.AdvisoryMatchTable

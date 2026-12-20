@@ -7,10 +7,18 @@ from netbox.api.fields import ChoiceField, SerializedPKRelatedField
 from netbox.api.serializers import PrimaryModelSerializer
 from virtualization.api.serializers import VirtualMachineSerializer
 
-from ..choices import InstallationSourceChoices, InstallationStatusChoices, SoftwareKindChoices
-from ..models import Installation, Software
+from ..choices import (
+    AdvisorySourceChoices,
+    InstallationSourceChoices,
+    InstallationStatusChoices,
+    MatchStatusChoices,
+    PriorityChoices,
+    SeverityChoices,
+    SoftwareKindChoices,
+)
+from ..models import Advisory, AdvisoryMatch, Installation, Software
 
-__all__ = ('InstallationSerializer', 'SoftwareSerializer')
+__all__ = ('AdvisoryMatchSerializer', 'AdvisorySerializer', 'InstallationSerializer', 'SoftwareSerializer')
 
 
 class SoftwareSerializer(PrimaryModelSerializer):
@@ -60,3 +68,33 @@ class InstallationSerializer(PrimaryModelSerializer):
         if self.instance and 'depends_on' in data and (cycle := self.instance.dependency_cycle(data['depends_on'])):
             raise serializers.ValidationError({'depends_on': f'{cycle} already depends on this one.'})
         return data
+
+
+class AdvisorySerializer(PrimaryModelSerializer):
+    source = ChoiceField(choices=AdvisorySourceChoices, required=False)
+    severity = ChoiceField(choices=SeverityChoices, required=False, allow_blank=True)
+
+    class Meta:
+        model = Advisory
+        fields = (
+            'id', 'url', 'display_url', 'display', 'identifier', 'source', 'title', 'document_url', 'severity', 'cvss',
+            'epss', 'cves', 'kev', 'products', 'summary', 'published', 'updated', 'description', 'owner',
+            'comments', 'tags', 'custom_fields', 'created', 'last_updated',
+        )
+        brief_fields = ('id', 'url', 'display', 'identifier', 'title', 'description')
+
+
+class AdvisoryMatchSerializer(PrimaryModelSerializer):
+    advisory = AdvisorySerializer(nested=True)
+    installation = InstallationSerializer(nested=True)
+    status = ChoiceField(choices=MatchStatusChoices, required=False)
+    priority = ChoiceField(choices=PriorityChoices, required=False)
+
+    class Meta:
+        model = AdvisoryMatch
+        fields = (
+            'id', 'url', 'display_url', 'display', 'advisory', 'installation', 'status', 'priority', 'cves',
+            'known_exploited', 'reviewed', 'description', 'owner', 'comments', 'tags', 'custom_fields', 'created',
+            'last_updated',
+        )
+        brief_fields = ('id', 'url', 'display', 'status', 'priority', 'description')
