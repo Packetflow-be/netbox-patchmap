@@ -1,0 +1,21 @@
+{% extends "ui/panels/_base.html" %}
+{% load i18n %}
+
+{% block panel_content %}
+  {% if versions %}
+    <ul class="list-group list-group-flush">
+      {% for version, count in versions %}
+        <li class="list-group-item d-flex justify-content-between align-items-center">
+          <span class="font-monospace">{{ version|default:"?" }}</span>
+          <span>
+            {% if forloop.first %}<span class="badge text-bg-green">{% trans "newest" %}</span>{% endif %}
+            <a href="{% url 'plugins:netbox_stack:installation_list' %}?software_id={{ object.pk }}&version={{ version|urlencode }}&status=active"
+               class="badge text-bg-secondary">{{ count }}</a>
+          </span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="card-body text-muted">{% trans "Not running anywhere (active)." %}</div>
+  {% endif %}
+{% endblock panel_content %}

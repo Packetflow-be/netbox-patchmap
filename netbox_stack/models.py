@@ -1,0 +1,183 @@
+import datetime
+
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.db.models import Q
+from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
+
+from netbox.models import PrimaryModel
+from netbox.plugins import get_plugin_config
+
+from .choices import InstallationSourceChoices, InstallationStatusChoices, SoftwareKindChoices
+from .versions import version_key
+
+__all__ = ('Installation', 'Software')
+
+
+class Software(PrimaryModel):
+    """A software product: PostgreSQL, NetBox, FortiOS. Its versions live on the installations."""
+    name = models.CharField(verbose_name=_('name'), max_length=100, unique=True, db_collation='natural_sort')
+    slug = models.SlugField(verbose_name=_('slug'), max_length=100, unique=True)
+    manufacturer = models.ForeignKey(
+        to='dcim.Manufacturer',
+        on_delete=models.PROTECT,
+        related_name='stack_software',
+        verbose_name=_('vendor'),
+        blank=True,
+        null=True,
+    )
+    kind = models.CharField(
+        verbose_name=_('kind'), max_length=30, choices=SoftwareKindChoices, default=SoftwareKindChoices.SERVICE,
+    )
+    purl = models.CharField(
+        verbose_name=_('package URL'), max_length=200, blank=True,
+        help_text=_('purl, e.g. pkg:deb/ubuntu/postgresql-18 or pkg:github/netbox-community/netbox'),
+    )
+    cpe = models.CharField(verbose_name=_('CPE'), max_length=200, blank=True, help_text=_('e.g. cpe:/a:zabbix:zabbix'))
+    eol_product = models.CharField(
+        verbose_name=_('endoflife.date product'), max_length=100, blank=True,
+        help_text=_('Product id on endoflife.date, e.g. postgresql'),
+    )
+    advisory_match = models.CharField(
+        verbose_name=_('advisory match'), max_length=200, blank=True,
+        help_text=_('Regular expression on product names in security advisories, e.g. (?i)\\bzabbix\\b'),
+    )
+    homepage = models.URLField(verbose_name=_('homepage'), blank=True)
+
+    clone_fields = ('manufacturer', 'kind')
+
+    class Meta:
+        ordering = ('name',)
+        verbose_name = _('software')
+        verbose_name_plural = _('software')
+
+    def __str__(self):
+        return self.name
+
+    def get_kind_color(self):
+        return SoftwareKindChoices.colors.get(self.kind)
+
+    def versions_in_use(self):
+        """[(version, count)] of active installations, newest first."""
+        counts = {}
+        for v in self.installations.filter(status=InstallationStatusChoices.ACTIVE).values_list('version', flat=True):
+            counts[v] = counts.get(v, 0) + 1
+        return sorted(counts.items(), key=lambda kv: version_key(kv[0]), reverse=True)
+
+
+class Installation(PrimaryModel):
+    """
+    One software running on one host (a device, e.g. a Raspberry Pi or a firewall, or a virtual machine), at a
+    version, with what it depends on (possibly on another host).
+    """
+    software = models.ForeignKey(
+        to=Software, on_delete=models.PROTECT, related_name='installations', verbose_name=_('software'),
+    )
+    version = models.CharField(verbose_name=_('version'), max_length=100, blank=True)
+    instance = models.CharField(
+        verbose_name=_('instance'), max_length=100, blank=True,
+        help_text=_('To tell two of the same software apart on one host, e.g. 18/main'),
+    )
+    device = models.ForeignKey(
+        to='dcim.Device', on_delete=models.CASCADE, related_name='stack_installations', verbose_name=_('device'),
+        blank=True, null=True,
+    )
+    virtual_machine = models.ForeignKey(
+        to='virtualization.VirtualMachine', on_delete=models.CASCADE, related_name='stack_installations',
+        verbose_name=_('virtual machine'), blank=True, null=True,
+    )
+    status = models.CharField(
+        verbose_name=_('status'), max_length=30, choices=InstallationStatusChoices,
+        default=InstallationStatusChoices.ACTIVE,
+    )
+    depends_on = models.ManyToManyField(
+        to='self', symmetrical=False, related_name='required_by', verbose_name=_('depends on'), blank=True,
+        help_text=_('Installations this one needs to run, on this host or another'),
+    )
+    services = models.ManyToManyField(
+        to='ipam.Service', related_name='stack_installations', verbose_name=_('services'), blank=True,
+        help_text=_('Ports it listens on'),
+    )
+    source = models.CharField(
+        verbose_name=_('source'), max_length=30, choices=InstallationSourceChoices,
+        default=InstallationSourceChoices.MANUAL,
+        help_text=_('Who keeps this record: a person, or automation that reports it'),
+    )
+    last_seen = models.DateTimeField(
+        verbose_name=_('last seen'), blank=True, null=True,
+        help_text=_('When automation last found it on the host'),
+    )
+
+    clone_fields = ('software', 'version', 'device', 'virtual_machine', 'status', 'source')
+
+    class Meta:
+        ordering = ('software', 'device', 'virtual_machine', 'instance')
+        verbose_name = _('installation')
+        verbose_name_plural = _('installations')
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(device__isnull=False, virtual_machine__isnull=True)
+                | Q(device__isnull=True, virtual_machine__isnull=False),
+                name='netbox_stack_installation_one_host',
+                violation_error_message=_('An installation runs on a device or a virtual machine (one of them).'),
+            ),
+            models.UniqueConstraint(
+                fields=('software', 'device', 'instance'), condition=Q(device__isnull=False),
+                name='netbox_stack_installation_unique_device',
+                violation_error_message=_('This software (and instance) is already recorded on this device.'),
+            ),
+            models.UniqueConstraint(
+                fields=('software', 'virtual_machine', 'instance'), condition=Q(virtual_machine__isnull=False),
+                name='netbox_stack_installation_unique_vm',
+                violation_error_message=_('This software (and instance) is already recorded on this virtual machine.'),
+            ),
+        )
+
+    def __str__(self):
+        label = f'{self.software} {self.version}'.strip()
+        if self.instance:
+            label += f' ({self.instance})'
+        return f'{label} on {self.host}' if self.host else label
+
+    @property
+    def host(self):
+        return self.device or self.virtual_machine
+
+    @property
+    def is_stale(self):
+        """Reported by automation but not seen for stale_days (the same rule as the stale filter)."""
+        if self.source == InstallationSourceChoices.MANUAL:
+            return False
+        days = get_plugin_config('netbox_stack', 'stale_days')
+        return self.last_seen is None or self.last_seen < timezone.now() - datetime.timedelta(days=days)
+
+    def get_status_color(self):
+        return InstallationStatusChoices.colors.get(self.status)
+
+    def get_source_color(self):
+        return InstallationSourceChoices.colors.get(self.source)
+
+    def clean(self):
+        super().clean()
+        if bool(self.device_id) == bool(self.virtual_machine_id):
+            raise ValidationError(_('Give a device or a virtual machine (one of them).'))
+
+    def dependency_cycle(self, depends_on):
+        """The installation in `depends_on` that already (indirectly) depends on this one, or None."""
+        if not self.pk:
+            return None
+        for dep in depends_on:
+            if dep.pk == self.pk:
+                return dep
+            seen, todo = set(), [dep]
+            while todo:
+                cur = todo.pop()
+                if cur.pk in seen:
+                    continue
+                seen.add(cur.pk)
+                for nxt in cur.depends_on.all():
+                    if nxt.pk == self.pk:
+                        return dep
+                    todo.append(nxt)
+        return None

@@ -1,0 +1,6 @@
+{
+  "installation:api_list_objects": 14,
+  "installation:list_objects_with_permission": 18,
+  "software:api_list_objects": 12,
+  "software:list_objects_with_permission": 19
+}

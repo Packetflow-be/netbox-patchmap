@@ -1,0 +1,27 @@
+{% load i18n %}
+{% for row in rows %}
+  {% with inst=row.installation %}
+    <tr{% if row.cycle %} class="table-warning"{% endif %}>
+      <td style="padding-left: calc(0.75rem + {% widthratio row.depth 1 24 %}px)">
+        {% if row.depth %}<i class="mdi mdi-subdirectory-arrow-right text-secondary"></i>{% endif %}
+        <a href="{{ inst.get_absolute_url }}">{{ inst.software }}</a>
+        {% if inst.instance %}<span class="text-secondary small">({{ inst.instance }})</span>{% endif %}
+        {% if row.cycle %}<span class="badge text-bg-warning">{% trans "dependency loop" %}</span>{% endif %}
+        {% if inst.is_stale %}<span class="badge text-bg-red" title="{% trans "Reported by automation, not seen recently" %}">{% trans "stale" %}</span>{% endif %}
+      </td>
+      <td class="font-monospace">{{ inst.version|placeholder }}</td>
+      <td>{% badge inst.get_status_display bg_color=inst.get_status_color %}</td>
+      <td>
+        {% if row.remote %}
+          <i class="mdi mdi-server-network text-secondary"></i> {{ inst.host|linkify }}
+        {% elif show_host %}
+          {{ inst.host|linkify }}
+        {% endif %}
+      </td>
+      <td class="small text-secondary d-none d-md-table-cell">
+        {% badge inst.get_source_display bg_color=inst.get_source_color %}
+        {% if inst.last_seen %}{{ inst.last_seen|date:"Y-m-d H:i" }}{% endif %}
+      </td>
+    </tr>
+  {% endwith %}
+{% endfor %}

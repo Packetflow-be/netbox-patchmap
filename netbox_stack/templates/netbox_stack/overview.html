@@ -1,0 +1,94 @@
+{% extends 'generic/_base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Software stack" %}{% endblock %}
+
+{% block content %}
+  <div class="row mb-3">
+    <div class="col-sm-6 col-lg-3">
+      <div class="card"><div class="card-body">
+        <div class="text-secondary">{% trans "Software in use" %}</div>
+        <div class="h1 mb-0"><a href="{% url 'plugins:netbox_stack:software_list' %}">{{ software_count }}</a></div>
+      </div></div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <div class="card"><div class="card-body">
+        <div class="text-secondary">{% trans "Installations (active) on hosts" %}</div>
+        <div class="h1 mb-0"><a href="{% url 'plugins:netbox_stack:installation_list' %}?status=active">{{ installation_count }}</a> <span class="h3 text-secondary">/ {{ host_count }}</span></div>
+      </div></div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <div class="card"><div class="card-body">
+        <div class="text-secondary">{% trans "Software on more than one version" %}</div>
+        <div class="h1 mb-0 {% if spread_count %}text-orange{% endif %}">{{ spread_count }}</div>
+      </div></div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <div class="card"><div class="card-body">
+        <div class="text-secondary">{% blocktrans %}Stale (not seen for {{ stale_days }} days){% endblocktrans %}</div>
+        <div class="h1 mb-0"><a class="{% if stale_count %}text-red{% endif %}" href="{% url 'plugins:netbox_stack:installation_list' %}?status=active&stale=true">{{ stale_count }}</a></div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col-lg-8">
+      <div class="card">
+        <h2 class="card-header">{% trans "Versions in use" %}</h2>
+        {% if rows %}
+          <div class="table-responsive">
+            <table class="table table-hover mb-0">
+              <thead><tr><th>{% trans "Software" %}</th><th>{% trans "Kind" %}</th><th>{% trans "Versions (newest first)" %}</th><th class="text-end">{% trans "Hosts" %}</th><th class="text-end">{% trans "Stale" %}</th></tr></thead>
+              <tbody>
+                {% for row in rows %}
+                  <tr>
+                    <td>{{ row.software|linkify }}</td>
+                    <td>{% badge row.software.get_kind_display bg_color=row.software.get_kind_color %}</td>
+                    <td>
+                      {% for version, count in row.versions %}
+                        <a href="{% url 'plugins:netbox_stack:installation_list' %}?software_id={{ row.software.pk }}&version={{ version|urlencode }}&status=active"
+                           class="badge text-bg-{% if forloop.first %}green{% else %}orange{% endif %} font-monospace">{{ version|default:"?" }}{% if count > 1 %} &times;{{ count }}{% endif %}</a>
+                      {% endfor %}
+                    </td>
+                    <td class="text-end">{{ row.hosts }}</td>
+                    <td class="text-end">{% if row.stale %}<span class="text-red">{{ row.stale }}</span>{% else %}<span class="text-secondary">0</span>{% endif %}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="card-body text-muted">{% trans "No software recorded yet. Add software, then installations on devices and VMs (or let the collector report them)." %}</div>
+        {% endif %}
+      </div>
+    </div>
+    <div class="col-lg-4">
+      <div class="card">
+        <h2 class="card-header">{% trans "Stale" %}</h2>
+        {% if stale %}
+          <ul class="list-group list-group-flush">
+            {% for inst in stale %}
+              <li class="list-group-item"><a href="{{ inst.get_absolute_url }}">{{ inst }}</a>
+                <div class="small text-secondary">{% trans "last seen" %} {{ inst.last_seen|date:"Y-m-d H:i"|default:_("never") }}</div></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div class="card-body text-muted">{% trans "Nothing stale." %}</div>
+        {% endif %}
+      </div>
+      <div class="card">
+        <h2 class="card-header">{% trans "Changed in the last 7 days" %}</h2>
+        {% if recent %}
+          <ul class="list-group list-group-flush">
+            {% for inst in recent %}
+              <li class="list-group-item"><a href="{{ inst.get_absolute_url }}">{{ inst }}</a>
+                <div class="small text-secondary">{{ inst.last_updated|date:"Y-m-d H:i" }}</div></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div class="card-body text-muted">{% trans "No changes." %}</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+{% endblock %}

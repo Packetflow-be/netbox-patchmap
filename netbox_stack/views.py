@@ -1,0 +1,303 @@
+import datetime
+
+from django.db.models import Count, Q
+from django.shortcuts import render
+from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
+from django.views.generic import View
+
+from dcim.models import Device
+from extras.ui.panels import CustomFieldsPanel, TagsPanel
+from netbox.plugins import get_plugin_config
+from netbox.ui import actions, attrs, layout, panels
+from netbox.views import generic
+from utilities.views import ContentTypePermissionRequiredMixin, ViewTab, register_model_view
+from virtualization.models import VirtualMachine
+
+from . import filtersets, forms, tables
+from .choices import InstallationStatusChoices
+from .filtersets import stale_q
+from .models import Installation, Software
+from .stack import dependency_rows, host_rows
+from .versions import version_key
+
+INSTALLATION_RELATED = ('software', 'device', 'virtual_machine')
+
+
+#
+# Panels
+#
+
+class SoftwarePanel(panels.ObjectAttributesPanel):
+    name = attrs.TextAttr('name')
+    manufacturer = attrs.RelatedObjectAttr('manufacturer', linkify=True, label=_('Vendor'))
+    kind = attrs.ChoiceAttr('kind')
+    homepage = attrs.TextAttr('homepage', label=_('Homepage'))
+    description = attrs.TextAttr('description')
+
+
+class SoftwareIdentifiersPanel(panels.ObjectAttributesPanel):
+    title = _('Identifiers')
+    purl = attrs.TextAttr('purl', label=_('Package URL'), copy_button=True)
+    cpe = attrs.TextAttr('cpe', label=_('CPE'), copy_button=True)
+    eol_product = attrs.TextAttr('eol_product', label=_('endoflife.date'))
+    advisory_match = attrs.TextAttr('advisory_match', label=_('Advisory match'), style='font-monospace')
+
+
+class VersionsPanel(panels.Panel):
+    """Versions in use across all hosts; the newest first."""
+    template_name = 'netbox_stack/inc/versions_panel.html'
+    title = _('Versions in use')
+
+    def get_context(self, context):
+        return {**super().get_context(context), 'versions': context['object'].versions_in_use()}
+
+
+class InstallationPanel(panels.ObjectAttributesPanel):
+    software = attrs.RelatedObjectAttr('software', linkify=True)
+    version = attrs.TextAttr('version')
+    instance = attrs.TextAttr('instance')
+    device = attrs.RelatedObjectAttr('device', linkify=True)
+    virtual_machine = attrs.RelatedObjectAttr('virtual_machine', linkify=True, label=_('Virtual machine'))
+    status = attrs.ChoiceAttr('status')
+    services = attrs.RelatedObjectListAttr('services', linkify=True, label=_('Services'))
+    description = attrs.TextAttr('description')
+
+
+class RecordPanel(panels.ObjectAttributesPanel):
+    title = _('Record')
+    source = attrs.ChoiceAttr('source')
+    last_seen = attrs.DateTimeAttr('last_seen', label=_('Last seen'))
+
+
+class TreePanel(panels.Panel):
+    """An installation's dependencies (or what needs it) as an indented tree, with versions."""
+    template_name = 'netbox_stack/inc/tree_panel.html'
+
+    def __init__(self, relation, empty, **kwargs):
+        super().__init__(**kwargs)
+        self.relation = relation
+        self.empty = empty
+
+    def get_context(self, context):
+        return {**super().get_context(context), 'rows': dependency_rows(context['object'], self.relation),
+                'empty': self.empty}
+
+
+#
+# Software
+#
+
+@register_model_view(Software, 'list', path='', detail=False)
+class SoftwareListView(generic.ObjectListView):
+    queryset = Software.objects.annotate(installation_count=Count('installations')).select_related('manufacturer')
+    filterset = filtersets.SoftwareFilterSet
+    filterset_form = forms.SoftwareFilterForm
+    table = tables.SoftwareTable
+
+
+@register_model_view(Software)
+class SoftwareView(generic.ObjectView):
+    queryset = Software.objects.all()
+    template_name = 'generic/object.html'
+    layout = layout.SimpleLayout(
+        left_panels=[SoftwarePanel(), SoftwareIdentifiersPanel(), TagsPanel()],
+        right_panels=[VersionsPanel(), CustomFieldsPanel(), panels.CommentsPanel()],
+        bottom_panels=[
+            panels.ObjectsTablePanel(
+                'netbox_stack.installation',
+                filters={'software_id': lambda ctx: ctx['object'].pk},
+                exclude_columns=['software'],
+                title=_('Where it runs'),
+                actions=[actions.AddObject('netbox_stack.installation', label=_('Add installation'),
+                                           url_params={'software': lambda ctx: ctx['object'].pk})],
+            ),
+        ],
+    )
+
+
+@register_model_view(Software, 'add', detail=False)
+@register_model_view(Software, 'edit')
+class SoftwareEditView(generic.ObjectEditView):
+    queryset = Software.objects.all()
+    form = forms.SoftwareForm
+
+
+@register_model_view(Software, 'delete')
+class SoftwareDeleteView(generic.ObjectDeleteView):
+    queryset = Software.objects.all()
+
+
+@register_model_view(Software, 'bulk_import', path='import', detail=False)
+class SoftwareBulkImportView(generic.BulkImportView):
+    queryset = Software.objects.all()
+    model_form = forms.SoftwareImportForm
+
+
+@register_model_view(Software, 'bulk_edit', path='edit', detail=False)
+class SoftwareBulkEditView(generic.BulkEditView):
+    queryset = Software.objects.all()
+    filterset = filtersets.SoftwareFilterSet
+    table = tables.SoftwareTable
+    form = forms.SoftwareBulkEditForm
+
+
+@register_model_view(Software, 'bulk_delete', path='delete', detail=False)
+class SoftwareBulkDeleteView(generic.BulkDeleteView):
+    queryset = Software.objects.all()
+    filterset = filtersets.SoftwareFilterSet
+    table = tables.SoftwareTable
+
+
+#
+# Installations
+#
+
+def installation_queryset():
+    return Installation.objects.select_related(*INSTALLATION_RELATED).prefetch_related(
+        'depends_on__software', 'tags')
+
+
+@register_model_view(Installation, 'list', path='', detail=False)
+class InstallationListView(generic.ObjectListView):
+    queryset = installation_queryset()
+    filterset = filtersets.InstallationFilterSet
+    filterset_form = forms.InstallationFilterForm
+    table = tables.InstallationTable
+
+
+@register_model_view(Installation)
+class InstallationView(generic.ObjectView):
+    queryset = Installation.objects.select_related(*INSTALLATION_RELATED).prefetch_related('services')
+    template_name = 'generic/object.html'
+    layout = layout.SimpleLayout(
+        left_panels=[InstallationPanel(), RecordPanel(), TagsPanel()],
+        right_panels=[
+            TreePanel('depends_on', _('Depends on nothing recorded.'), title=_('Depends on')),
+            TreePanel('required_by', _('Nothing recorded needs it.'), title=_('Required by')),
+            CustomFieldsPanel(),
+            panels.CommentsPanel(),
+        ],
+    )
+
+
+@register_model_view(Installation, 'add', detail=False)
+@register_model_view(Installation, 'edit')
+class InstallationEditView(generic.ObjectEditView):
+    queryset = Installation.objects.all()
+    form = forms.InstallationForm
+
+
+@register_model_view(Installation, 'delete')
+class InstallationDeleteView(generic.ObjectDeleteView):
+    queryset = Installation.objects.all()
+
+
+@register_model_view(Installation, 'bulk_import', path='import', detail=False)
+class InstallationBulkImportView(generic.BulkImportView):
+    queryset = Installation.objects.all()
+    model_form = forms.InstallationImportForm
+
+
+@register_model_view(Installation, 'bulk_edit', path='edit', detail=False)
+class InstallationBulkEditView(generic.BulkEditView):
+    queryset = installation_queryset()
+    filterset = filtersets.InstallationFilterSet
+    table = tables.InstallationTable
+    form = forms.InstallationBulkEditForm
+
+
+@register_model_view(Installation, 'bulk_delete', path='delete', detail=False)
+class InstallationBulkDeleteView(generic.BulkDeleteView):
+    queryset = installation_queryset()
+    filterset = filtersets.InstallationFilterSet
+    table = tables.InstallationTable
+
+
+#
+# The stack of a device or VM (a tab)
+#
+
+class HostStackView(generic.ObjectView):
+    template_name = 'netbox_stack/host_stack.html'
+    host_field = None
+
+    def get_extra_context(self, request, instance):
+        visible = Installation.objects.restrict(request.user, 'view')
+        return {
+            'rows': host_rows(instance, visible),
+            'host_field': self.host_field,
+            'stale_days': get_plugin_config('netbox_stack', 'stale_days'),
+        }
+
+
+def _tab():
+    return ViewTab(
+        label=_('Software'),
+        badge=lambda host: host.stack_installations.count(),
+        permission='netbox_stack.view_installation',
+        weight=1500,
+    )
+
+
+@register_model_view(Device, name='stack', path='software')
+class DeviceStackView(HostStackView):
+    queryset = Device.objects.all()
+    host_field = 'device'
+    tab = _tab()
+
+
+@register_model_view(VirtualMachine, name='stack', path='software')
+class VirtualMachineStackView(HostStackView):
+    queryset = VirtualMachine.objects.all()
+    host_field = 'virtual_machine'
+    tab = _tab()
+
+
+#
+# Overview (dashboard page)
+#
+
+def overview_context(user):
+    """Per software: versions in use, how many hosts, how many stale; plus totals."""
+    installations = Installation.objects.restrict(user, 'view')
+    active = installations.filter(status=InstallationStatusChoices.ACTIVE)
+    stale = active.filter(stale_q())
+    rows = []
+    for sw in Software.objects.restrict(user, 'view').annotate(
+            n=Count('installations', filter=Q(installations__status=InstallationStatusChoices.ACTIVE))).filter(n__gt=0):
+        versions = {}
+        for v in active.filter(software=sw).values_list('version', flat=True):
+            versions[v] = versions.get(v, 0) + 1
+        versions = sorted(versions.items(), key=lambda kv: version_key(kv[0]), reverse=True)
+        rows.append({
+            'software': sw,
+            'versions': versions,
+            'spread': len(versions) > 1,
+            'hosts': sw.n,
+            'stale': stale.filter(software=sw).count(),
+        })
+    rows.sort(key=lambda r: (not r['spread'], -r['stale'], r['software'].name))
+    hosts = (active.exclude(device=None).values('device').distinct().count()
+             + active.exclude(virtual_machine=None).values('virtual_machine').distinct().count())
+    cutoff = timezone.now() - datetime.timedelta(days=7)
+    return {
+        'rows': rows,
+        'software_count': len(rows),
+        'installation_count': active.count(),
+        'host_count': hosts,
+        'spread_count': sum(1 for r in rows if r['spread']),
+        'stale_count': stale.count(),
+        'stale': stale.select_related(*INSTALLATION_RELATED)[:25],
+        'recent': installations.filter(last_updated__gte=cutoff).select_related(*INSTALLATION_RELATED)
+        .order_by('-last_updated')[:15],
+        'stale_days': get_plugin_config('netbox_stack', 'stale_days'),
+    }
+
+
+class OverviewView(ContentTypePermissionRequiredMixin, View):
+    def get_required_permission(self):
+        return 'netbox_stack.view_installation'
+
+    def get(self, request):
+        return render(request, 'netbox_stack/overview.html', overview_context(request.user))

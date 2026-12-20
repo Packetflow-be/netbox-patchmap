@@ -1,0 +1,174 @@
+from django import forms
+from django.utils.translation import gettext_lazy as _
+
+from dcim.models import Device, Manufacturer
+from ipam.models import Service
+from netbox.forms import PrimaryModelBulkEditForm, PrimaryModelFilterSetForm, PrimaryModelForm, PrimaryModelImportForm
+from utilities.forms import add_blank_choice
+from utilities.forms.fields import (
+    CSVChoiceField,
+    CSVModelChoiceField,
+    DynamicModelChoiceField,
+    DynamicModelMultipleChoiceField,
+    SlugField,
+    TagFilterField,
+)
+from utilities.forms.rendering import FieldSet
+from utilities.forms.widgets import DateTimePicker
+from virtualization.models import VirtualMachine
+
+from .choices import InstallationSourceChoices, InstallationStatusChoices, SoftwareKindChoices
+from .models import Installation, Software
+
+__all__ = (
+    'InstallationBulkEditForm',
+    'InstallationFilterForm',
+    'InstallationForm',
+    'InstallationImportForm',
+    'SoftwareBulkEditForm',
+    'SoftwareFilterForm',
+    'SoftwareForm',
+    'SoftwareImportForm',
+)
+
+
+#
+# Software
+#
+
+class SoftwareForm(PrimaryModelForm):
+    slug = SlugField()
+    manufacturer = DynamicModelChoiceField(label=_('Vendor'), queryset=Manufacturer.objects.all(), required=False)
+
+    fieldsets = (
+        FieldSet('name', 'slug', 'manufacturer', 'kind', 'homepage', 'description', 'tags', name=_('Software')),
+        FieldSet('purl', 'cpe', 'eol_product', 'advisory_match', name=_('Identifiers (advisories, end of life)')),
+    )
+
+    class Meta:
+        model = Software
+        fields = ('name', 'slug', 'manufacturer', 'kind', 'homepage', 'purl', 'cpe', 'eol_product', 'advisory_match',
+                  'description', 'owner', 'comments', 'tags')
+
+
+class SoftwareBulkEditForm(PrimaryModelBulkEditForm):
+    manufacturer = DynamicModelChoiceField(label=_('Vendor'), queryset=Manufacturer.objects.all(), required=False)
+    kind = forms.ChoiceField(label=_('Kind'), choices=add_blank_choice(SoftwareKindChoices), required=False)
+
+    model = Software
+    fieldsets = (FieldSet('manufacturer', 'kind', 'description'),)
+    nullable_fields = ('manufacturer', 'description', 'comments')
+
+
+class SoftwareImportForm(PrimaryModelImportForm):
+    manufacturer = CSVModelChoiceField(label=_('Vendor'), queryset=Manufacturer.objects.all(), required=False,
+                                       to_field_name='name')
+    kind = CSVChoiceField(label=_('Kind'), choices=SoftwareKindChoices, required=False)
+
+    class Meta:
+        model = Software
+        fields = ('name', 'slug', 'manufacturer', 'kind', 'homepage', 'purl', 'cpe', 'eol_product', 'advisory_match',
+                  'description', 'owner', 'comments', 'tags')
+
+
+class SoftwareFilterForm(PrimaryModelFilterSetForm):
+    model = Software
+    fieldsets = (
+        FieldSet('q', 'filter_id', 'tag'),
+        FieldSet('manufacturer_id', 'kind', name=_('Software')),
+    )
+    manufacturer_id = DynamicModelMultipleChoiceField(
+        queryset=Manufacturer.objects.all(), required=False, label=_('Vendor'),
+    )
+    kind = forms.MultipleChoiceField(label=_('Kind'), choices=SoftwareKindChoices, required=False)
+    tag = TagFilterField(model)
+
+
+#
+# Installations
+#
+
+class InstallationForm(PrimaryModelForm):
+    software = DynamicModelChoiceField(label=_('Software'), queryset=Software.objects.all())
+    device = DynamicModelChoiceField(label=_('Device'), queryset=Device.objects.all(), required=False)
+    virtual_machine = DynamicModelChoiceField(
+        label=_('Virtual machine'), queryset=VirtualMachine.objects.all(), required=False,
+    )
+    depends_on = DynamicModelMultipleChoiceField(
+        label=_('Depends on'), queryset=Installation.objects.all(), required=False,
+        help_text=_('What this needs to run, e.g. NetBox depends on PostgreSQL and Redis'),
+    )
+    services = DynamicModelMultipleChoiceField(
+        label=_('Services'), queryset=Service.objects.all(), required=False,
+        help_text=_('Ports it listens on (IPAM services)'),
+    )
+
+    fieldsets = (
+        FieldSet('software', 'version', 'instance', 'status', 'description', 'tags', name=_('Installation')),
+        FieldSet('device', 'virtual_machine', name=_('Runs on (one of)')),
+        FieldSet('depends_on', 'services', name=_('Relations')),
+        FieldSet('source', 'last_seen', name=_('Record')),
+    )
+
+    class Meta:
+        model = Installation
+        fields = ('software', 'version', 'instance', 'device', 'virtual_machine', 'status', 'depends_on', 'services',
+                  'source', 'last_seen', 'description', 'owner', 'comments', 'tags')
+        widgets = {'last_seen': DateTimePicker()}
+
+    def clean(self):
+        super().clean()
+        if bool(self.cleaned_data.get('device')) == bool(self.cleaned_data.get('virtual_machine')):
+            raise forms.ValidationError(_('Give a device or a virtual machine (one of them).'))
+        deps = self.cleaned_data.get('depends_on') or []
+        if cycle := self.instance.dependency_cycle(deps):
+            raise forms.ValidationError({'depends_on': _('{dep} already depends on this one.').format(dep=cycle)})
+        return self.cleaned_data
+
+
+class InstallationBulkEditForm(PrimaryModelBulkEditForm):
+    version = forms.CharField(label=_('Version'), max_length=100, required=False)
+    status = forms.ChoiceField(label=_('Status'), choices=add_blank_choice(InstallationStatusChoices), required=False)
+    source = forms.ChoiceField(label=_('Source'), choices=add_blank_choice(InstallationSourceChoices), required=False)
+
+    model = Installation
+    fieldsets = (FieldSet('version', 'status', 'source', 'description'),)
+    nullable_fields = ('description', 'comments')
+
+
+class InstallationImportForm(PrimaryModelImportForm):
+    software = CSVModelChoiceField(label=_('Software'), queryset=Software.objects.all(), to_field_name='name')
+    device = CSVModelChoiceField(label=_('Device'), queryset=Device.objects.all(), required=False,
+                                 to_field_name='name')
+    virtual_machine = CSVModelChoiceField(label=_('Virtual machine'), queryset=VirtualMachine.objects.all(),
+                                          required=False, to_field_name='name')
+    status = CSVChoiceField(label=_('Status'), choices=InstallationStatusChoices, required=False)
+    source = CSVChoiceField(label=_('Source'), choices=InstallationSourceChoices, required=False)
+
+    class Meta:
+        model = Installation
+        fields = ('software', 'version', 'instance', 'device', 'virtual_machine', 'status', 'source', 'description',
+                  'owner', 'comments', 'tags')
+
+
+class InstallationFilterForm(PrimaryModelFilterSetForm):
+    model = Installation
+    fieldsets = (
+        FieldSet('q', 'filter_id', 'tag'),
+        FieldSet('software_id', 'version', 'status', 'source', 'stale', name=_('Installation')),
+        FieldSet('device_id', 'virtual_machine_id', name=_('Runs on')),
+    )
+    software_id = DynamicModelMultipleChoiceField(queryset=Software.objects.all(), required=False,
+                                                  label=_('Software'))
+    version = forms.CharField(label=_('Version'), required=False)
+    status = forms.MultipleChoiceField(label=_('Status'), choices=InstallationStatusChoices, required=False)
+    source = forms.MultipleChoiceField(label=_('Source'), choices=InstallationSourceChoices, required=False)
+    stale = forms.NullBooleanField(
+        label=_('Stale'), required=False,
+        widget=forms.Select(choices=((None, '---------'), (True, _('Yes')), (False, _('No')))),
+    )
+    device_id = DynamicModelMultipleChoiceField(queryset=Device.objects.all(), required=False, label=_('Device'))
+    virtual_machine_id = DynamicModelMultipleChoiceField(
+        queryset=VirtualMachine.objects.all(), required=False, label=_('Virtual machine'),
+    )
+    tag = TagFilterField(model)

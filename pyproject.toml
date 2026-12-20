@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "netbox-stack"
+dynamic = ["version"]
+description = "What runs where: software, versions and dependencies per device and VM in NetBox"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Packetflow" }]
+requires-python = ">=3.12"
+keywords = ["netbox", "netbox-plugin", "software-inventory", "patch-management", "vulnerability-management"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Web Environment",
+    "Framework :: Django",
+    "Intended Audience :: System Administrators",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: System :: Systems Administration",
+]
+
+[project.urls]
+Homepage = "https://github.com/Packetflow-be/netbox-stack"
+
+[tool.setuptools.dynamic]
+version = { attr = "netbox_stack.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["netbox_stack*"]
+
+[tool.setuptools.package-data]
+netbox_stack = ["templates/**/*.html", "tests/*.json"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+"netbox_stack/migrations/*" = ["E501", "I001"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["netbox_stack"]
+section-order = ["future", "standard-library", "third-party", "netbox", "first-party", "local-folder"]
+
+[tool.ruff.lint.isort.sections]
+netbox = ["core", "dcim", "extras", "ipam", "netbox", "tenancy", "users", "utilities", "virtualization", "vpn"]

@@ -1,0 +1,35 @@
+{% extends 'generic/object.html' %}
+{% load i18n %}
+
+{% block content %}
+  <div class="row">
+    <div class="col">
+      <div class="card">
+        <h2 class="card-header">
+          {% trans "Software stack" %}
+          {% if perms.netbox_stack.add_installation %}
+            <div class="card-actions">
+              <a href="{% url 'plugins:netbox_stack:installation_add' %}?{{ host_field }}={{ object.pk }}&return_url={{ request.path|urlencode }}"
+                 class="btn btn-ghost-primary btn-sm"><i class="mdi mdi-plus-thick"></i> {% trans "Add installation" %}</a>
+            </div>
+          {% endif %}
+        </h2>
+        {% if rows %}
+          <div class="card-body small text-secondary py-2">
+            {% blocktrans %}What runs here, each with what it needs indented below it. A dependency on another host shows that host. Reported by automation and not seen for {{ stale_days }} days = stale.{% endblocktrans %}
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover mb-0">
+              <thead>
+                <tr><th>{% trans "Software" %}</th><th>{% trans "Version" %}</th><th>{% trans "Status" %}</th><th>{% trans "Elsewhere" %}</th><th class="d-none d-md-table-cell">{% trans "Record" %}</th></tr>
+              </thead>
+              <tbody>{% include 'netbox_stack/inc/tree_rows.html' %}</tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="card-body text-muted">{% trans "No software recorded on this host." %}</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+{% endblock %}

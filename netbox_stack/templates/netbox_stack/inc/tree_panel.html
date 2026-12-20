@@ -1,0 +1,14 @@
+{% extends "ui/panels/_base.html" %}
+{% load i18n %}
+
+{% block panel_content %}
+  {% if rows %}
+    <div class="table-responsive">
+      <table class="table table-hover mb-0">
+        <tbody>{% include 'netbox_stack/inc/tree_rows.html' with show_host=True %}</tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="card-body text-muted">{{ empty }}</div>
+  {% endif %}
+{% endblock panel_content %}

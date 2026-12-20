@@ -1,0 +1,20 @@
+{% load i18n %}
+{% if denied %}
+  <p class="text-muted p-2"><i class="mdi mdi-lock-outline"></i> {% trans "No permission to view installations." %}</p>
+{% elif rows %}
+  <div class="list-group list-group-flush">
+    {% for row in rows %}
+      <a href="{{ row.software.get_absolute_url }}" class="list-group-item list-group-item-action px-1 py-2">
+        <div class="d-flex w-100 justify-content-between align-items-center">
+          <span>{{ row.software }}{% if row.stale %} <span class="badge text-bg-red">{{ row.stale }} {% trans "stale" %}</span>{% endif %}</span>
+          <span>
+            {% for version, count in row.versions %}<span class="badge text-bg-{% if forloop.first %}green{% else %}orange{% endif %} font-monospace">{{ version|default:"?" }}{% if count > 1 %} &times;{{ count }}{% endif %}</span> {% endfor %}
+          </span>
+        </div>
+      </a>
+    {% endfor %}
+  </div>
+  <div class="text-end p-1"><a href="{% url 'plugins:netbox_stack:overview' %}" class="small">{% trans "Overview" %} <i class="mdi mdi-arrow-right"></i></a></div>
+{% else %}
+  <p class="text-muted p-2">{% trans "No software recorded yet." %}</p>
+{% endif %}

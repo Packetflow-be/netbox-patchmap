@@ -1,0 +1,62 @@
+from rest_framework import serializers
+
+from dcim.api.serializers import DeviceSerializer, ManufacturerSerializer
+from ipam.api.serializers import ServiceSerializer
+from ipam.models import Service
+from netbox.api.fields import ChoiceField, SerializedPKRelatedField
+from netbox.api.serializers import PrimaryModelSerializer
+from virtualization.api.serializers import VirtualMachineSerializer
+
+from ..choices import InstallationSourceChoices, InstallationStatusChoices, SoftwareKindChoices
+from ..models import Installation, Software
+
+__all__ = ('InstallationSerializer', 'SoftwareSerializer')
+
+
+class SoftwareSerializer(PrimaryModelSerializer):
+    manufacturer = ManufacturerSerializer(nested=True, required=False, allow_null=True)
+    kind = ChoiceField(choices=SoftwareKindChoices, required=False)
+    installation_count = serializers.IntegerField(read_only=True, default=None)
+
+    class Meta:
+        model = Software
+        fields = (
+            'id', 'url', 'display_url', 'display', 'name', 'slug', 'manufacturer', 'kind', 'purl', 'cpe',
+            'eol_product', 'advisory_match', 'homepage', 'installation_count', 'description', 'owner', 'comments',
+            'tags', 'custom_fields', 'created', 'last_updated',
+        )
+        brief_fields = ('id', 'url', 'display', 'name', 'slug', 'description')
+
+
+class InstallationSerializer(PrimaryModelSerializer):
+    software = SoftwareSerializer(nested=True)
+    device = DeviceSerializer(nested=True, required=False, allow_null=True)
+    virtual_machine = VirtualMachineSerializer(nested=True, required=False, allow_null=True)
+    status = ChoiceField(choices=InstallationStatusChoices, required=False)
+    source = ChoiceField(choices=InstallationSourceChoices, required=False)
+    depends_on = serializers.PrimaryKeyRelatedField(
+        queryset=Installation.objects.all(), many=True, required=False,
+        help_text='IDs of the installations this one depends on',
+    )
+    services = SerializedPKRelatedField(
+        queryset=Service.objects.all(), serializer=ServiceSerializer, nested=True, required=False, many=True,
+    )
+
+    class Meta:
+        model = Installation
+        fields = (
+            'id', 'url', 'display_url', 'display', 'software', 'version', 'instance', 'device', 'virtual_machine',
+            'status', 'depends_on', 'services', 'source', 'last_seen', 'description', 'owner', 'comments', 'tags',
+            'custom_fields', 'created', 'last_updated',
+        )
+        brief_fields = ('id', 'url', 'display', 'software', 'version', 'instance', 'description')
+
+    def validate(self, data):
+        data = super().validate(data)
+        device = data.get('device', getattr(self.instance, 'device', None))
+        vm = data.get('virtual_machine', getattr(self.instance, 'virtual_machine', None))
+        if bool(device) == bool(vm):
+            raise serializers.ValidationError('Give a device or a virtual machine (one of them).')
+        if self.instance and 'depends_on' in data and (cycle := self.instance.dependency_cycle(data['depends_on'])):
+            raise serializers.ValidationError({'depends_on': f'{cycle} already depends on this one.'})
+        return data
