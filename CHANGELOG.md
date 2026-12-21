@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0 (unreleased)
+## 0.5.0 (2026-12-21)
 
 **feedhub as the source, NetBox as the screen.** With [feedhub](https://github.com/Packetflow-be/feedhub) 0.2.0
 (`feedhub_url`, `feedhub_token`):
