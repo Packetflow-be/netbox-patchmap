@@ -43,11 +43,13 @@ class InstallationSourceChoices(ChoiceSet):
     MANUAL = 'manual'
     ANSIBLE = 'ansible'
     API = 'api'
+    PLATFORM = 'platform'
 
     CHOICES = (
         (MANUAL, _('Manual'), 'gray'),
         (ANSIBLE, _('Ansible'), 'blue'),
         (API, _('API'), 'purple'),
+        (PLATFORM, _('Platform'), 'orange'),
     )
 
 

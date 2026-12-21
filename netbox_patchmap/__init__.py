@@ -1,6 +1,6 @@
 from netbox.plugins import PluginConfig
 
-__version__ = '0.3.0'
+__version__ = '0.4.0'
 
 
 class PatchmapConfig(PluginConfig):
@@ -29,7 +29,7 @@ class PatchmapConfig(PluginConfig):
 
     def ready(self):
         super().ready()
-        from . import jobs, widgets  # noqa: F401  (register the system job and the dashboard widget)
+        from . import jobs, signals, widgets  # noqa: F401  (system job, platform signals, dashboard widget)
 
 
 config = PatchmapConfig

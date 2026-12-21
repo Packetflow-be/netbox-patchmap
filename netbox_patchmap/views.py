@@ -32,6 +32,7 @@ class SoftwarePanel(panels.ObjectAttributesPanel):
     name = attrs.TextAttr('name')
     manufacturer = attrs.RelatedObjectAttr('manufacturer', linkify=True, label=_('Vendor'))
     kind = attrs.ChoiceAttr('kind')
+    platform = attrs.RelatedObjectAttr('platform', linkify=True, label=_('Platform family'))
     homepage = attrs.TextAttr('homepage', label=_('Homepage'))
     description = attrs.TextAttr('description')
 
@@ -96,7 +97,8 @@ class TreePanel(panels.Panel):
 
 @register_model_view(Software, 'list', path='', detail=False)
 class SoftwareListView(generic.ObjectListView):
-    queryset = Software.objects.annotate(installation_count=Count('installations')).select_related('manufacturer')
+    queryset = Software.objects.annotate(installation_count=Count('installations')) \
+        .select_related('manufacturer', 'platform')
     filterset = filtersets.SoftwareFilterSet
     filterset_form = forms.SoftwareFilterForm
     table = tables.SoftwareTable

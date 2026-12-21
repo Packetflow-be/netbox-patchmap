@@ -16,6 +16,18 @@ Installations are meant to be reported by automation (source `ansible` or `api`,
 manual ones never go stale. REST API under `/api/plugins/patchmap/` (`software/`, `installations/`), filterable by
 `device`, `virtual_machine`, `software`, `version`, `status`, `source`, `stale`, `depends_on_id`, `required_by_id`.
 
+## Installations from platforms
+
+Devices without automation (firewalls, switches, a customer's gear) still get their advisories when their NetBox
+platform says what they run. Give the software its **platform family** (e.g. FortiOS on platform *FortiOS*): every
+device and VM on that family or below it gets an installation with source *Platform*. With nested platforms
+(family > line > exact version, NetBox 4.4+) the exact-version platform gives the version (*FortiOS 7.4.9* →
+7.4.9); a host on the family or a line has no version and its advisories are *check*. An installation reported by
+automation or entered by hand on the same host wins. Saving a device, VM or software updates them at once; the
+advisory import does all hosts. Infra's collector keeps device platforms in step ([netbox_platform]).
+
+[netbox_platform]: https://github.com/Packetflow-be/infra/blob/main/ansible_collections/packetflow/base/plugins/modules/netbox_platform.py
+
 ## Advisories
 
 A system job imports them twice a day (or `manage.py patchmap_advisories`), only for software that has an
