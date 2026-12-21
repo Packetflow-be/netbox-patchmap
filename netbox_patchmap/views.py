@@ -68,6 +68,12 @@ class RecordPanel(panels.ObjectAttributesPanel):
     title = _('Record')
     source = attrs.ChoiceAttr('source')
     last_seen = attrs.DateTimeAttr('last_seen', label=_('Last seen'))
+    package = attrs.TextAttr('package', label=_('Package'))
+    package_version = attrs.TextAttr('package_version', label=_('Package version'), style='font-monospace')
+    source_package = attrs.TextAttr('source_package', label=_('Source package'))
+    origin = attrs.TextAttr('origin', label=_('Origin'))
+    distribution = attrs.ChoiceAttr('distribution')
+    distribution_release = attrs.TextAttr('distribution_release', label=_('Release'))
 
 
 class TreePanel(panels.Panel):

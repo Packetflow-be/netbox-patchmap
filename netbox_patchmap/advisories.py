@@ -11,8 +11,19 @@ import re
 import urllib.request
 
 __all__ = (
-    'DISTRO_BUILD', 'csaf_facts', 'csaf_products', 'entry_product_names', 'fetch', 'github_repo', 'judge',
-    'kev_hits', 'priority', 'vtuple',
+    'DISTRO_BUILD',
+    'DISTRO_ORIGIN',
+    'csaf_facts',
+    'csaf_products',
+    'distro_verdict',
+    'dpkg_compare',
+    'entry_product_names',
+    'fetch',
+    'github_repo',
+    'judge',
+    'kev_hits',
+    'priority',
+    'vtuple',
 )
 
 UA = 'Mozilla/5.0 (compatible; netbox-patchmap)'  # CISA refuses library default user agents
@@ -24,6 +35,13 @@ DISTRO_BUILD = re.compile(
     r'|-(generic|virtual|lowlatency|kvm|aws|azure|gcp|oracle|raspi|pve|amd64|arm64|cloud-amd64|rpi\w*)$',  # kernels
     re.IGNORECASE,
 )
+
+
+# The distributions' own archives (mirrors included): a package from there is a distribution build.
+DISTRO_ORIGIN = re.compile(r'(^|\.)(ubuntu\.com|debian\.org|canonical\.com)$', re.IGNORECASE)
+UBUNTU_CVE = 'https://ubuntu.com/security/cves/{}.json'
+OSV_VULN = 'https://api.osv.dev/v1/vulns/{}'
+DEBIAN_MAJOR = {'buster': '10', 'bullseye': '11', 'bookworm': '12', 'trixie': '13', 'forky': '14'}
 
 
 def fetch(url, timeout=120, headers=None):
@@ -158,3 +176,113 @@ def priority(kev_cves, severity, cvss, epss):
     if severity == 'critical' or (cvss or 0) >= 9 or (epss or 0) >= 0.1:
         return 'p2'
     return 'p3'
+
+
+#
+# Distribution verdicts (Ubuntu, Debian): is this exact package version affected?
+#
+
+def _dpkg_order(c):
+    if c == '~':
+        return -1
+    if c.isdigit():
+        return 0
+    if c.isalpha():
+        return ord(c)
+    return ord(c) + 256
+
+
+def _dpkg_part(a, b):
+    while a or b:
+        na = re.match(r'^[^\d]*', a).group(0)
+        nb = re.match(r'^[^\d]*', b).group(0)
+        for i in range(max(len(na), len(nb))):
+            ca = _dpkg_order(na[i]) if i < len(na) else 0
+            cb = _dpkg_order(nb[i]) if i < len(nb) else 0
+            if ca != cb:
+                return -1 if ca < cb else 1
+        a, b = a[len(na):], b[len(nb):]
+        da = re.match(r'^\d*', a).group(0)
+        db = re.match(r'^\d*', b).group(0)
+        if int(da or 0) != int(db or 0):
+            return -1 if int(da or 0) < int(db or 0) else 1
+        a, b = a[len(da):], b[len(db):]
+    return 0
+
+
+def dpkg_compare(a, b):
+    """-1, 0 or 1, like dpkg --compare-versions (epoch, upstream, revision; ~ sorts first)."""
+    def split(v):
+        epoch, _, rest = v.rpartition(':') if ':' in v else ('0', '', v)
+        upstream, _, revision = rest.rpartition('-') if '-' in rest else (rest, '', '0')
+        return int(epoch or 0), upstream, revision
+    ea, ua, ra = split(a)
+    eb, ub, rb = split(b)
+    if ea != eb:
+        return -1 if ea < eb else 1
+    return _dpkg_part(ua, ub) or _dpkg_part(ra, rb)
+
+
+UBUNTU_DONE = {'not-affected': 'not_affected', 'released': 'fixed', 'DNE': 'not_affected'}
+
+
+def ubuntu_status(cve, source_package, codename, fetcher):
+    """fixed / not_affected / affected (Ubuntu needed, pending, deferred) or None (Ubuntu doesn't know)."""
+    try:
+        data = fetcher(UBUNTU_CVE.format(cve))
+    except Exception:  # 404 (unknown to Ubuntu), network: no verdict
+        return None
+    for pkg in data.get('packages', []):
+        if pkg.get('name') != source_package:
+            continue
+        for st in pkg.get('statuses', []):
+            if st.get('release_codename') == codename:
+                return UBUNTU_DONE.get(st.get('status'), 'affected')
+        return None
+    return 'not_affected' if data.get('packages') else None
+
+
+def debian_status(cve, source_package, codename, version, fetcher):
+    """fixed / not_affected / affected from OSV's Debian record, comparing the installed version, or None."""
+    major = DEBIAN_MAJOR.get(codename)
+    if not major or not version:
+        return None
+    try:
+        data = fetcher(OSV_VULN.format('DEBIAN-' + cve))
+    except Exception:
+        return None
+    for aff in data.get('affected', []):
+        pkg = aff.get('package', {})
+        if pkg.get('ecosystem') != f'Debian:{major}' or pkg.get('name') != source_package:
+            continue
+        fixed = [ev['fixed'] for r in aff.get('ranges', []) for ev in r.get('events', []) if 'fixed' in ev]
+        if not fixed:
+            return 'affected'
+        return 'fixed' if dpkg_compare(version, fixed[0]) >= 0 else 'affected'
+    return 'not_affected'
+
+
+def distro_verdict(installation, cves, fetcher, cache=None):
+    """The distribution's answer for these CVEs on this installation: affected if any is, fixed / not_affected if
+    all are known to be, check otherwise."""
+    cache = {} if cache is None else cache
+    src = installation.source_package or installation.package
+    if not cves or not src or not installation.distribution_release:
+        return 'check'
+    results = []
+    for cve in cves:
+        key = (installation.distribution, cve, src, installation.distribution_release, installation.package_version)
+        if key not in cache:
+            if installation.distribution == 'ubuntu':
+                cache[key] = ubuntu_status(cve, src, installation.distribution_release, fetcher)
+            elif installation.distribution == 'debian':
+                cache[key] = debian_status(cve, src, installation.distribution_release,
+                                           installation.package_version, fetcher)
+            else:
+                cache[key] = None
+        results.append(cache[key])
+    if 'affected' in results:
+        return 'affected'
+    if results and all(r in ('fixed', 'not_affected') for r in results):
+        return 'fixed' if 'fixed' in results else 'not_affected'
+    return 'check'

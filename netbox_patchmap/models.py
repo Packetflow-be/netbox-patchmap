@@ -12,6 +12,7 @@ from netbox.plugins import get_plugin_config
 
 from .choices import (
     AdvisorySourceChoices,
+    DistributionChoices,
     InstallationSourceChoices,
     InstallationStatusChoices,
     MatchStatusChoices,
@@ -117,6 +118,18 @@ class Installation(PrimaryModel):
         verbose_name=_('last seen'), blank=True, null=True,
         help_text=_('When automation last found it on the host'),
     )
+    package = models.CharField(verbose_name=_('package'), max_length=100, blank=True,
+                               help_text=_('The installed package, e.g. openssh-server'))
+    package_version = models.CharField(verbose_name=_('package version'), max_length=100, blank=True,
+                                       help_text=_('Its full version, e.g. 1:9.6p1-3ubuntu13.14'))
+    source_package = models.CharField(verbose_name=_('source package'), max_length=100, blank=True,
+                                      help_text=_("The distribution's source package, e.g. openssh"))
+    origin = models.CharField(verbose_name=_('origin'), max_length=200, blank=True,
+                              help_text=_('Repository host it was installed from, e.g. archive.ubuntu.com'))
+    distribution = models.CharField(verbose_name=_('distribution'), max_length=30,
+                                    choices=DistributionChoices, blank=True)
+    distribution_release = models.CharField(verbose_name=_('distribution release'), max_length=30, blank=True,
+                                            help_text=_('Codename, e.g. noble or trixie'))
 
     clone_fields = ('software', 'version', 'device', 'virtual_machine', 'status', 'source')
 
@@ -160,6 +173,16 @@ class Installation(PrimaryModel):
             return False
         days = get_plugin_config('netbox_patchmap', 'stale_days')
         return self.last_seen is None or self.last_seen < timezone.now() - datetime.timedelta(days=days)
+
+    @property
+    def is_distribution_build(self):
+        """Built by Ubuntu or Debian: fixes come as backports, so upstream version ranges can't judge it."""
+        from .advisories import DISTRO_BUILD, DISTRO_ORIGIN
+        if self.distribution and DISTRO_ORIGIN.search(self.origin or ''):
+            return True
+        if self.origin:  # a known origin that isn't the distribution's archive: upstream versions apply
+            return False
+        return bool(DISTRO_BUILD.search(self.description or '') or DISTRO_BUILD.search(self.version or ''))
 
     def get_status_color(self):
         return InstallationStatusChoices.colors.get(self.status)

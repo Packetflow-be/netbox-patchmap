@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 (2026-12-21)
+
+Distribution packages are judged by the distribution, not by upstream version ranges (backports made those lie):
+- Installations record the package, its full version, the source package, the origin (repository host) and the
+  distribution and codename (the collector fills them).
+- A package from the distribution's archive (ubuntu.com, debian.org) gets status **Distribution package**: fixes
+  come with the nightly patching; it isn't counted as open. A P1 (known exploited) one asks the distribution about
+  this exact version: Ubuntu's CVE API per release, Debian through OSV with a dpkg version comparison
+  (affected / fixed / not affected; unknown stays check).
+- Packages from other repositories (vendor, PGDG, …) are judged on upstream versions as before.
+
 ## 0.1.0 (2026-12-20)
 
 First version: `Software` and `Installation` (device or VM, version, instance, depends on, services, source,

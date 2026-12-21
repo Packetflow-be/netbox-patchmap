@@ -176,3 +176,82 @@ class AdvisoryAPITest(APITestCase):
         self.assertEqual(r.data['count'], 1)
         r = self.client.get(reverse('plugins-api:netbox_patchmap-api:advisory-list') + '?cve=cve-2026-1', **self.header)
         self.assertEqual(r.data['count'], 1)
+
+
+class DistroVerdictTest(TestCase):
+    def test_dpkg_compare(self):
+        c = adv.dpkg_compare
+        self.assertEqual(c('1:9.6p1-3ubuntu13.14', '1:9.6p1-3ubuntu13.15'), -1)
+        self.assertEqual(c('1:10.0p1-7', '1:10.0p1-7'), 0)
+        self.assertEqual(c('2.0~rc1-1', '2.0-1'), -1)  # ~ sorts before everything
+        self.assertEqual(c('1:1.0-1', '2.0-1'), 1)  # the epoch wins
+        self.assertEqual(c('5.0.2-1build1', '5.0.2-1'), 1)
+        self.assertEqual(c('3.5.5-1ubuntu2', '3.5.5-1ubuntu10'), -1)
+
+    def _inst(self, distribution, release, version='1:9.6p1-3ubuntu13.14', source='openssh'):
+        return Installation(software=Software(name='OpenSSH'), version='9.6p1', package='openssh-server',
+                            package_version=version, source_package=source, origin='archive.ubuntu.com',
+                            distribution=distribution, distribution_release=release)
+
+    def test_ubuntu_verdict(self):
+        data = {'packages': [{'name': 'openssh', 'statuses': [
+            {'release_codename': 'noble', 'status': 'not-affected'},
+            {'release_codename': 'resolute', 'status': 'needed'}]}]}
+        f = lambda url, **k: data  # noqa: E731
+        self.assertEqual(adv.distro_verdict(self._inst('ubuntu', 'noble'), ['CVE-1'], f), 'not_affected')
+        self.assertEqual(adv.distro_verdict(self._inst('ubuntu', 'resolute'), ['CVE-1'], f), 'affected')
+        self.assertEqual(adv.distro_verdict(self._inst('ubuntu', 'jammy'), ['CVE-1'], f), 'check')
+
+    def test_debian_verdict_compares_versions(self):
+        data = {'affected': [{'package': {'ecosystem': 'Debian:13', 'name': 'openssh'},
+                              'ranges': [{'type': 'ECOSYSTEM', 'events': [{'introduced': '0'},
+                                                                          {'fixed': '1:10.0p1-7+deb13u1'}]}]}]}
+        f = lambda url, **k: data  # noqa: E731
+        old = self._inst('debian', 'trixie', '1:10.0p1-7')
+        new = self._inst('debian', 'trixie', '1:10.0p1-7+deb13u1')
+        self.assertEqual(adv.distro_verdict(old, ['CVE-1'], f), 'affected')
+        self.assertEqual(adv.distro_verdict(new, ['CVE-1'], f), 'fixed')
+
+    def test_unknown_to_the_distribution_stays_check(self):
+        def f(url, **k):
+            raise OSError('404')
+        self.assertEqual(adv.distro_verdict(self._inst('ubuntu', 'noble'), ['CVE-1'], f), 'check')
+
+    def test_build_detection(self):
+        ubuntu = self._inst('ubuntu', 'noble')
+        self.assertTrue(ubuntu.is_distribution_build)
+        zabbix = Installation(version='8.0.0', origin='repo.zabbix.com', description='package zabbix-agent2 '
+                              '1:8.0.0-1+ubuntu24.04', distribution='ubuntu', distribution_release='noble')
+        self.assertFalse(zabbix.is_distribution_build)  # a vendor repository: upstream versions apply
+        kernel = Installation(version='7.0.0-48-generic')
+        self.assertTrue(kernel.is_distribution_build)
+
+
+class DistroRematchTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        vm = create_test_virtualmachine('ns001')
+        ssh = Software.objects.create(name='OpenSSH', slug='openssh', advisory_match=r'(?i)openssh')
+        dns = Software.objects.create(name='PowerDNS', slug='pdns', advisory_match=r'(?i)powerdns')
+        cls.ssh = Installation.objects.create(software=ssh, version='9.6p1', virtual_machine=vm,
+                                              package='openssh-server', package_version='1:9.6p1-3ubuntu13.14',
+                                              source_package='openssh', origin='archive.ubuntu.com',
+                                              distribution='ubuntu', distribution_release='noble')
+        cls.dns = Installation.objects.create(software=dns, version='5.0.2', virtual_machine=vm,
+                                              package='pdns-server', package_version='5.0.2-1build1',
+                                              source_package='pdns', origin='archive.ubuntu.com',
+                                              distribution='ubuntu', distribution_release='noble')
+        Advisory.objects.create(identifier='WID-SSH', title='OpenSSH', severity='high', cves=['CVE-9'],
+                                kev={'CVE-9': 'OpenBSD OpenSSH'},
+                                products=[{'name': 'OpenSSH', 'range': '<10.3', 'cves': ['CVE-9']}])
+        Advisory.objects.create(identifier='WID-DNS', title='PowerDNS', severity='high', cves=['CVE-8'],
+                                products=[{'name': 'PowerDNS', 'range': '<5.0.3', 'cves': ['CVE-8']}])
+
+    def test_p1_asks_ubuntu_others_are_distribution(self):
+        def ubuntu(url, **k):
+            return {'packages': [{'name': 'openssh', 'statuses': [
+                {'release_codename': 'noble', 'status': 'not-affected'}]}]}
+        rematch(fetcher=ubuntu)
+        ssh = AdvisoryMatch.objects.get(installation=self.ssh)
+        self.assertEqual((ssh.priority, ssh.status), ('p1', 'not_affected'))
+        self.assertEqual(AdvisoryMatch.objects.get(installation=self.dns).status, 'distribution')

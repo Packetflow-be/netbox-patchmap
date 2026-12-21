@@ -121,12 +121,15 @@ class InstallationForm(PrimaryModelForm):
         FieldSet('device', 'virtual_machine', name=_('Runs on (one of)')),
         FieldSet('depends_on', 'services', name=_('Relations')),
         FieldSet('source', 'last_seen', name=_('Record')),
+        FieldSet('package', 'package_version', 'source_package', 'origin', 'distribution', 'distribution_release',
+                 name=_('Package')),
     )
 
     class Meta:
         model = Installation
         fields = ('software', 'version', 'instance', 'device', 'virtual_machine', 'status', 'depends_on', 'services',
-                  'source', 'last_seen', 'description', 'owner', 'comments', 'tags')
+                  'source', 'last_seen', 'package', 'package_version', 'source_package', 'origin', 'distribution',
+                  'distribution_release', 'description', 'owner', 'comments', 'tags')
         widgets = {'last_seen': DateTimePicker()}
 
     def clean(self):

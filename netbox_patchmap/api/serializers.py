@@ -9,6 +9,7 @@ from virtualization.api.serializers import VirtualMachineSerializer
 
 from ..choices import (
     AdvisorySourceChoices,
+    DistributionChoices,
     InstallationSourceChoices,
     InstallationStatusChoices,
     MatchStatusChoices,
@@ -42,6 +43,7 @@ class InstallationSerializer(PrimaryModelSerializer):
     virtual_machine = VirtualMachineSerializer(nested=True, required=False, allow_null=True)
     status = ChoiceField(choices=InstallationStatusChoices, required=False)
     source = ChoiceField(choices=InstallationSourceChoices, required=False)
+    distribution = ChoiceField(choices=DistributionChoices, required=False, allow_blank=True)
     depends_on = serializers.PrimaryKeyRelatedField(
         queryset=Installation.objects.all(), many=True, required=False,
         help_text='IDs of the installations this one depends on',
@@ -54,7 +56,8 @@ class InstallationSerializer(PrimaryModelSerializer):
         model = Installation
         fields = (
             'id', 'url', 'display_url', 'display', 'software', 'version', 'instance', 'device', 'virtual_machine',
-            'status', 'depends_on', 'services', 'source', 'last_seen', 'description', 'owner', 'comments', 'tags',
+            'status', 'depends_on', 'services', 'source', 'last_seen', 'package', 'package_version', 'source_package',
+            'origin', 'distribution', 'distribution_release', 'description', 'owner', 'comments', 'tags',
             'custom_fields', 'created', 'last_updated',
         )
         brief_fields = ('id', 'url', 'display', 'software', 'version', 'instance', 'description')

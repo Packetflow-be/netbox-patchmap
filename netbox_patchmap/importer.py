@@ -130,9 +130,15 @@ def enrich(advisories, fetcher, log):
     log(f'KEV/EPSS: {len(cves)} CVEs looked up')
 
 
-def rematch(advisories=None, software=None):
-    """Judge advisories against the active installations of the software they name. Returns matches written."""
+def rematch(advisories=None, software=None, fetcher=adv.fetch):
+    """Judge advisories against the active installations of the software they name. Returns matches written.
+
+    A distribution build (Ubuntu, Debian package) is not judged on upstream version ranges: its fixes come as
+    backports with nightly patching, so it gets status `distribution`; a P1 (known exploited) one asks the
+    distribution whether this exact version is affected.
+    """
     software = software if software is not None else _software_in_use()
+    verdicts = {}
     advisories = advisories if advisories is not None else Advisory.objects.all()
     written = 0
     for a in advisories:
@@ -145,8 +151,12 @@ def rematch(advisories=None, software=None):
             kev = adv.kev_hits(cves, a.kev or {}, sw.advisory_match)
             prio = adv.priority(kev, a.severity, float(a.cvss) if a.cvss is not None else None, a.epss)
             for inst in sw.installations.filter(status=InstallationStatusChoices.ACTIVE):
-                distro = bool(adv.DISTRO_BUILD.search(inst.description or '') or adv.DISTRO_BUILD.search(inst.version))
-                status = adv.judge(inst.version, ranges, distro)
+                if not inst.is_distribution_build:
+                    status = adv.judge(inst.version, ranges)
+                elif prio == 'p1':
+                    status = adv.distro_verdict(inst, kev, fetcher, verdicts)
+                else:
+                    status = 'distribution'
                 match = AdvisoryMatch.objects.filter(advisory=a, installation=inst).first()
                 if match is None:
                     AdvisoryMatch.objects.create(advisory=a, installation=inst, status=status, priority=prio,
@@ -177,6 +187,6 @@ def run(fetcher=adv.fetch, log=print, days=None):
             changed += import_github(software, fetcher, log)
         enrich(changed, fetcher, log)
     # Every advisory again: versions change every night (make patch) and installations come and go.
-    written = rematch(software=software)
+    written = rematch(software=software, fetcher=fetcher)
     log(f'{written} matches written')
     return {'advisories': len(changed), 'matches': written}

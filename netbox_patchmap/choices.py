@@ -80,6 +80,7 @@ class SeverityChoices(ChoiceSet):
 class MatchStatusChoices(ChoiceSet):
     AFFECTED = 'affected'
     CHECK = 'check'
+    DISTRIBUTION = 'distribution'
     FIXED = 'fixed'
     NOT_AFFECTED = 'not_affected'
 
@@ -88,6 +89,7 @@ class MatchStatusChoices(ChoiceSet):
     CHOICES = (
         (AFFECTED, _('Affected'), 'red'),
         (CHECK, _('Check'), 'orange'),
+        (DISTRIBUTION, _('Distribution package'), 'blue'),
         (FIXED, _('Fixed'), 'green'),
         (NOT_AFFECTED, _('Not affected'), 'gray'),
     )
@@ -102,4 +104,14 @@ class PriorityChoices(ChoiceSet):
         (P1, _('P1 known exploited'), 'red'),
         (P2, _('P2 critical'), 'orange'),
         (P3, _('P3'), 'gray'),
+    )
+
+
+class DistributionChoices(ChoiceSet):
+    UBUNTU = 'ubuntu'
+    DEBIAN = 'debian'
+
+    CHOICES = (
+        (UBUNTU, _('Ubuntu'), 'orange'),
+        (DEBIAN, _('Debian'), 'red'),
     )

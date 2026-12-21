@@ -20,9 +20,11 @@ manual ones never go stale. REST API under `/api/plugins/patchmap/` (`software/`
 
 A system job imports them twice a day (or `manage.py patchmap_advisories`), only for software that has an
 `advisory_match` regex and an active installation, and judges each against those installations' versions.
-Ubuntu/Debian builds (recognised from the package version in the description) are never *affected* from upstream
-version ranges, because distributions backport fixes: they stay *check*. NetBox needs outbound HTTPS to
-wid.cert-bund.de, cisa.gov, api.first.org and api.github.com.
+Packages from the distribution's own archive (Ubuntu, Debian; the collector records each package's origin) are not
+judged on upstream version ranges, because distributions backport fixes: they get *Distribution package* (patched
+nightly, not counted as open). A known-exploited (P1) one asks the distribution whether this exact version is
+affected (Ubuntu's CVE API, Debian via OSV). Packages from vendor repositories are judged on their versions. NetBox needs outbound HTTPS to
+wid.cert-bund.de, cisa.gov, api.first.org, api.github.com, ubuntu.com and api.osv.dev.
 
 ## Install
 
