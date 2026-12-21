@@ -24,6 +24,7 @@ class SoftwareTable(PrimaryModelTable):
     name = tables.Column(verbose_name=_('Name'), linkify=True)
     manufacturer = tables.Column(verbose_name=_('Vendor'), linkify=True)
     kind = columns.ChoiceFieldColumn(verbose_name=_('Kind'))
+    platform = tables.Column(verbose_name=_('Platform family'), linkify=True)
     versions = columns.TemplateColumn(verbose_name=_('Versions in use'), template_code=VERSIONS, orderable=False)
     installation_count = columns.LinkedCountColumn(
         viewname='plugins:netbox_patchmap:installation_list', url_params={'software_id': 'pk'},
@@ -34,7 +35,8 @@ class SoftwareTable(PrimaryModelTable):
     class Meta(PrimaryModelTable.Meta):
         model = Software
         fields = (
-            'pk', 'id', 'name', 'slug', 'manufacturer', 'kind', 'versions', 'installation_count', 'purl', 'cpe',
+            'pk', 'id', 'name', 'slug', 'manufacturer', 'kind', 'platform', 'versions', 'installation_count', 'purl',
+            'cpe',
             'eol_product', 'advisory_match', 'homepage', 'description', 'comments', 'tags', 'created', 'last_updated',
         )
         default_columns = ('pk', 'name', 'manufacturer', 'kind', 'versions', 'installation_count', 'description')

@@ -5,7 +5,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
-from dcim.models import Device, Manufacturer
+from dcim.models import Device, Manufacturer, Platform
 from netbox.filtersets import PrimaryModelFilterSet
 from netbox.plugins import get_plugin_config
 from virtualization.models import VirtualMachine
@@ -36,6 +36,13 @@ class SoftwareFilterSet(PrimaryModelFilterSet):
         queryset=Manufacturer.objects.all(), distinct=False, label=_('Vendor (ID)'),
     )
     kind = django_filters.MultipleChoiceFilter(choices=SoftwareKindChoices, distinct=False)
+    platform_id = django_filters.ModelMultipleChoiceFilter(
+        queryset=Platform.objects.all(), distinct=False, label=_('Platform family (ID)'),
+    )
+    platform = django_filters.ModelMultipleChoiceFilter(
+        field_name='platform__slug', queryset=Platform.objects.all(), to_field_name='slug', distinct=False,
+        label=_('Platform family (slug)'),
+    )
 
     class Meta:
         model = Software

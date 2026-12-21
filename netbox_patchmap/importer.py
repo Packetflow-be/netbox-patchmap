@@ -214,7 +214,7 @@ def enrich(advisories, fetcher, log):
     log(f'KEV/EPSS: {len(cves)} CVEs looked up')
 
 
-def rematch(advisories=None, software=None, fetcher=adv.fetch):
+def rematch(advisories=None, software=None, fetcher=adv.fetch, installations=None):
     """Judge advisories against the active installations of the software they name. Returns matches written.
 
     A distribution build (Ubuntu, Debian package) is not judged on upstream version ranges: its fixes come as
@@ -234,7 +234,10 @@ def rematch(advisories=None, software=None, fetcher=adv.fetch):
             cves = sorted({c for p in mine for c in p.get('cves', [])})
             kev = adv.kev_hits(cves, a.kev or {}, sw.advisory_match)
             prio = adv.priority(kev, a.severity, float(a.cvss) if a.cvss is not None else None, a.epss)
-            for inst in sw.installations.filter(status=InstallationStatusChoices.ACTIVE):
+            active = sw.installations.filter(status=InstallationStatusChoices.ACTIVE)
+            if installations is not None:
+                active = active.filter(pk__in=[i.pk for i in installations])
+            for inst in active:
                 if not inst.is_distribution_build:
                     status = adv.judge(inst.version, ranges)
                 elif prio == 'p1':
@@ -259,7 +262,11 @@ def rematch(advisories=None, software=None, fetcher=adv.fetch):
 
 
 def run(fetcher=adv.fetch, log=print, days=None):
-    """The whole import: feeds, enrichment, matching. Returns a summary dict."""
+    """The whole import: platform installations, feeds, enrichment, matching. Returns a summary dict."""
+    from .platforms import sync
+    counts, _ = sync()
+    if any(counts.values()):
+        log(f'Platforms: {counts}')
     software = _software_in_use()
     if not software:
         log('No software in use with an advisory match: nothing to import')

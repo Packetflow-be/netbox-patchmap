@@ -8,8 +8,8 @@ from .serializers import AdvisoryMatchSerializer, AdvisorySerializer, Installati
 
 
 class SoftwareViewSet(NetBoxModelViewSet):
-    queryset = Software.objects.annotate(installation_count=Count('installations')).select_related('manufacturer') \
-        .prefetch_related('tags')
+    queryset = Software.objects.annotate(installation_count=Count('installations')) \
+        .select_related('manufacturer', 'platform').prefetch_related('tags')
     serializer_class = SoftwareSerializer
     filterset_class = filtersets.SoftwareFilterSet
 

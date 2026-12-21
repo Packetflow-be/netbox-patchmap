@@ -54,6 +54,16 @@ class Software(PrimaryModel):
         help_text=_('Regular expression on product names in security advisories, e.g. (?i)\\bzabbix\\b'),
     )
     homepage = models.URLField(verbose_name=_('homepage'), blank=True)
+    platform = models.ForeignKey(
+        to='dcim.Platform',
+        on_delete=models.SET_NULL,
+        related_name='patchmap_software',
+        verbose_name=_('platform family'),
+        blank=True,
+        null=True,
+        help_text=_('Devices and VMs on this platform or below it run this software: an installation per host, '
+                    'its version from the exact-version platform (e.g. FortiOS > FortiOS 7.4 > FortiOS 7.4.9)'),
+    )
 
     clone_fields = ('manufacturer', 'kind')
 

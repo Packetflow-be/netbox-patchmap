@@ -1,7 +1,7 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from dcim.models import Device, Manufacturer
+from dcim.models import Device, Manufacturer, Platform
 from ipam.models import Service
 from netbox.forms import PrimaryModelBulkEditForm, PrimaryModelFilterSetForm, PrimaryModelForm, PrimaryModelImportForm
 from utilities.forms import add_blank_choice
@@ -52,46 +52,57 @@ __all__ = (
 class SoftwareForm(PrimaryModelForm):
     slug = SlugField()
     manufacturer = DynamicModelChoiceField(label=_('Vendor'), queryset=Manufacturer.objects.all(), required=False)
+    platform = DynamicModelChoiceField(
+        label=_('Platform family'), queryset=Platform.objects.all(), required=False,
+        help_text=_('Hosts on this platform or below it run this software (installation source: platform)'),
+    )
 
     fieldsets = (
-        FieldSet('name', 'slug', 'manufacturer', 'kind', 'homepage', 'description', 'tags', name=_('Software')),
+        FieldSet('name', 'slug', 'manufacturer', 'kind', 'platform', 'homepage', 'description', 'tags',
+                 name=_('Software')),
         FieldSet('purl', 'cpe', 'eol_product', 'advisory_match', name=_('Identifiers (advisories, end of life)')),
     )
 
     class Meta:
         model = Software
-        fields = ('name', 'slug', 'manufacturer', 'kind', 'homepage', 'purl', 'cpe', 'eol_product', 'advisory_match',
-                  'description', 'owner', 'comments', 'tags')
+        fields = ('name', 'slug', 'manufacturer', 'kind', 'platform', 'homepage', 'purl', 'cpe', 'eol_product',
+                  'advisory_match', 'description', 'owner', 'comments', 'tags')
 
 
 class SoftwareBulkEditForm(PrimaryModelBulkEditForm):
     manufacturer = DynamicModelChoiceField(label=_('Vendor'), queryset=Manufacturer.objects.all(), required=False)
     kind = forms.ChoiceField(label=_('Kind'), choices=add_blank_choice(SoftwareKindChoices), required=False)
+    platform = DynamicModelChoiceField(label=_('Platform family'), queryset=Platform.objects.all(), required=False)
 
     model = Software
-    fieldsets = (FieldSet('manufacturer', 'kind', 'description'),)
-    nullable_fields = ('manufacturer', 'description', 'comments')
+    fieldsets = (FieldSet('manufacturer', 'kind', 'platform', 'description'),)
+    nullable_fields = ('manufacturer', 'platform', 'description', 'comments')
 
 
 class SoftwareImportForm(PrimaryModelImportForm):
     manufacturer = CSVModelChoiceField(label=_('Vendor'), queryset=Manufacturer.objects.all(), required=False,
                                        to_field_name='name')
     kind = CSVChoiceField(label=_('Kind'), choices=SoftwareKindChoices, required=False)
+    platform = CSVModelChoiceField(label=_('Platform family'), queryset=Platform.objects.all(), required=False,
+                                   to_field_name='slug')
 
     class Meta:
         model = Software
-        fields = ('name', 'slug', 'manufacturer', 'kind', 'homepage', 'purl', 'cpe', 'eol_product', 'advisory_match',
-                  'description', 'owner', 'comments', 'tags')
+        fields = ('name', 'slug', 'manufacturer', 'kind', 'platform', 'homepage', 'purl', 'cpe', 'eol_product',
+                  'advisory_match', 'description', 'owner', 'comments', 'tags')
 
 
 class SoftwareFilterForm(PrimaryModelFilterSetForm):
     model = Software
     fieldsets = (
         FieldSet('q', 'filter_id', 'tag'),
-        FieldSet('manufacturer_id', 'kind', name=_('Software')),
+        FieldSet('manufacturer_id', 'kind', 'platform_id', name=_('Software')),
     )
     manufacturer_id = DynamicModelMultipleChoiceField(
         queryset=Manufacturer.objects.all(), required=False, label=_('Vendor'),
+    )
+    platform_id = DynamicModelMultipleChoiceField(
+        queryset=Platform.objects.all(), required=False, label=_('Platform family'),
     )
     kind = forms.MultipleChoiceField(label=_('Kind'), choices=SoftwareKindChoices, required=False)
     tag = TagFilterField(model)

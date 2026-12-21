@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from dcim.api.serializers import DeviceSerializer, ManufacturerSerializer
+from dcim.api.serializers import DeviceSerializer, ManufacturerSerializer, PlatformSerializer
 from ipam.api.serializers import ServiceSerializer
 from ipam.models import Service
 from netbox.api.fields import ChoiceField, SerializedPKRelatedField
@@ -25,12 +25,13 @@ __all__ = ('AdvisoryMatchSerializer', 'AdvisorySerializer', 'InstallationSeriali
 class SoftwareSerializer(PrimaryModelSerializer):
     manufacturer = ManufacturerSerializer(nested=True, required=False, allow_null=True)
     kind = ChoiceField(choices=SoftwareKindChoices, required=False)
+    platform = PlatformSerializer(nested=True, required=False, allow_null=True)
     installation_count = serializers.IntegerField(read_only=True, default=None)
 
     class Meta:
         model = Software
         fields = (
-            'id', 'url', 'display_url', 'display', 'name', 'slug', 'manufacturer', 'kind', 'purl', 'cpe',
+            'id', 'url', 'display_url', 'display', 'name', 'slug', 'manufacturer', 'kind', 'platform', 'purl', 'cpe',
             'eol_product', 'advisory_match', 'homepage', 'installation_count', 'description', 'owner', 'comments',
             'tags', 'custom_fields', 'created', 'last_updated',
         )

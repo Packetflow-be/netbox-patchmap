@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 (2026-12-21)
+
+**Installations from platforms.** A software can name a platform family (`Software.platform`, field *Platform
+family*): every device and virtual machine on that platform or below it runs the software. NetBox platforms nest
+family > release line > exact version (FortiOS > FortiOS 7.4 > FortiOS 7.4.9); a host on an exact-version platform
+gets that version, a host on the family or a line gets none (its advisories are *check*). These installations have
+the new source *Platform*; an installation from automation or a person on the same host wins. A host that leaves the
+family, or a software that loses its platform, makes them *removed*. They follow at once when a device, VM or
+software is saved (the advisories of what changed are judged again) and with every advisory import. API: `platform`
+on software, filters `platform` (slug) and `platform_id`. Migration 0004.
+
 ## 0.3.0 (2026-12-21)
 
 Vendor bulletins from **RSS and Atom feeds** (`feeds` setting), next to WID and GitHub (source *Feed*):
