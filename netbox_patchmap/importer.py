@@ -80,7 +80,7 @@ def import_wid(software, fetcher, log, days):
         if existing and existing.updated and existing.updated >= (_dt(entry.get('updated')) or existing.updated):
             continue
         doc = fetcher(entry['content']['src'])
-        facts = adv.csaf_facts(doc)
+        facts = adv.csaf_facts(doc, _setting('english_advisories'))
         products = adv.csaf_products(doc)
         obj, _ = Advisory.objects.update_or_create(identifier=entry['id'], defaults={
             'source': AdvisorySourceChoices.WID,
@@ -184,7 +184,7 @@ def import_feeds(software, fetcher, log, days):
                     continue  # the CSAF document says exactly what it covers: none of ours
                 products = [{**{k: p[k] for k in ('name', 'range', 'cves')}, 'software_id': ids[p['name']]}
                             for p in products if p['name'] in ids]
-                csaf = adv.csaf_facts(doc)
+                csaf = adv.csaf_facts(doc, _setting('english_advisories'))
                 severity, cvss = csaf['severity'] or facts['severity'], csaf['cvss'] or facts['cvss']
                 title = csaf['title'] or item['title']
                 summary = csaf['summary'] or item['text']

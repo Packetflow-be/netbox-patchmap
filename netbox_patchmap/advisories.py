@@ -14,6 +14,8 @@ import re
 import urllib.request
 import xml.etree.ElementTree as ET  # noqa: S405 (feeds we configured; expat refuses external entities)
 
+from .english import english
+
 __all__ = (
     'DISTRO_BUILD',
     'DISTRO_ORIGIN',
@@ -260,7 +262,9 @@ def entry_product_names(entry):
     return [c['term'] for c in entry.get('category', []) if c.get('scheme', '').endswith('?product_name')]
 
 
-def csaf_facts(doc):
+def csaf_facts(doc, in_english=True):
+    """Title, severity, CVSS, summary and dates of a CSAF document. in_english: a German document (WID) gets an
+    English title and summary, the German original kept below it."""
     d = doc.get('document', {})
     severity = SEVERITY.get((d.get('aggregate_severity') or {}).get('text', '').lower(), '')
     cvss = 0.0
@@ -268,8 +272,11 @@ def csaf_facts(doc):
         for s in v.get('scores', []):
             cvss = max(cvss, float((s.get('cvss_v3') or {}).get('baseScore') or 0))
     summary = next((n.get('text', '') for n in d.get('notes', []) if n.get('category') == 'summary'), '')
+    title = d.get('title', '')
+    if in_english and (d.get('lang') or '').lower().startswith('de'):
+        title, summary = english(title, summary)
     return {
-        'title': d.get('title', ''),
+        'title': title,
         'severity': severity,
         'cvss': cvss or None,
         'summary': summary,

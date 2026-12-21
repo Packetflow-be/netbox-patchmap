@@ -64,6 +64,11 @@ affected (Ubuntu's CVE API, Debian via OSV). Packages from vendor repositories a
 wid.cert-bund.de, cisa.gov, api.first.org, api.github.com, ubuntu.com and api.osv.dev, and to the feeds below, or
 only to a [feedhub](#feedhub-and-to-dos), which fetches all of them for it.
 
+**English first:** WID publishes in German only. Its titles and summaries are stored in English ("sudo:
+Vulnerability allows privilege escalation", "A local attacker can exploit a vulnerability in sudo. Impact: privilege
+escalation."), read from BSI's fixed wording without a translation service, with the German original at the end of
+the summary. `english_advisories: False` keeps the original text.
+
 **Vendor feeds** (`feeds`): RSS or Atom bulletins. An item that links a CSAF document (Fortinet's PSIRT feed does) is
 judged on that document's products and version ranges; any other item that names software in use (its
 `advisory_match`, or its name as a whole word) is a match to *check*: a person reads the bulletin. `software`
@@ -108,6 +113,7 @@ PLUGINS = ['netbox_patchmap']
 PLUGINS_CONFIG = {'netbox_patchmap': {
     'stale_days': 2,           # days without a report before an automated record is stale
     'advisories_days': 90,     # the first advisory import looks this far back
+    'english_advisories': True,  # German advisories (WID) in English first, the original kept below
     'github_advisories': True,
     'feeds': [                 # RSS/Atom vendor bulletins (optional)
         {'name': 'Fortinet PSIRT', 'url': 'https://filestore.fortinet.com/fortiguard/rss/ir.xml',
