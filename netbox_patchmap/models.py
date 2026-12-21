@@ -180,9 +180,12 @@ class Installation(PrimaryModel):
         from .advisories import DISTRO_BUILD, DISTRO_ORIGIN
         if self.distribution and DISTRO_ORIGIN.search(self.origin or ''):
             return True
-        if self.origin:  # a known origin that isn't the distribution's archive: upstream versions apply
+        # A known origin that isn't the distribution's archive (a vendor repository): upstream versions apply.
+        # "local" = only dpkg knows the installed version (an outdated package): decide by its version string.
+        if self.origin and self.origin != 'local':
             return False
-        return bool(DISTRO_BUILD.search(self.description or '') or DISTRO_BUILD.search(self.version or ''))
+        return bool(DISTRO_BUILD.search(self.package_version or '') or DISTRO_BUILD.search(self.description or '')
+                    or DISTRO_BUILD.search(self.version or ''))
 
     def get_status_color(self):
         return InstallationStatusChoices.colors.get(self.status)

@@ -12,6 +12,13 @@ Vendor bulletins from **RSS and Atom feeds** (`feeds` setting), next to WID and 
   `>= 4.7.0, < 4.7.8` arrives split). **No more *fixed* on a guess**: when a match isn't affected but one of its
   ranges could not be read, it is *check* (this can turn some earlier *fixed* WID matches into *check*).
 
+## 0.2.2 (2026-12-21)
+
+- A package whose installed version no longer is in any repository (origin `local`: the host is behind) is judged
+  by its version string, so an outdated Ubuntu package counts as a distribution build again.
+- A Debian CVE without a fix in the release and urgency *unimportant* is *check*, not *affected*: Debian doesn't
+  treat it as a security issue for its build; a person decides (and the decision is kept).
+
 ## 0.2.1 (2026-12-21)
 
 The WID feed (~50 MB of JSON) is read one entry at a time instead of parsed whole: the import's peak memory drops
