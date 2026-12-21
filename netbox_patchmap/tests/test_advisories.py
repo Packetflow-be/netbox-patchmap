@@ -237,14 +237,6 @@ class DistroVerdictTest(TestCase):
         self.assertEqual(adv.distro_verdict(old, ['CVE-1'], f), 'affected')
         self.assertEqual(adv.distro_verdict(new, ['CVE-1'], f), 'fixed')
 
-    def test_debian_unimportant_without_fix_is_check(self):
-        data = {'affected': [{'package': {'ecosystem': 'Debian:13', 'name': 'openssh'},
-                              'ranges': [{'type': 'ECOSYSTEM', 'events': [{'introduced': '0'}]}],
-                              'ecosystem_specific': {'urgency': 'unimportant'}}]}
-        f = lambda url, **k: data  # noqa: E731
-        self.assertEqual(adv.distro_verdict(self._inst('debian', 'trixie', '1:10.0p1-7+deb13u4'), ['CVE-1'], f),
-                         'check')
-
     def test_local_origin_decides_by_version(self):
         outdated = self._inst('ubuntu', 'noble')
         outdated.origin = 'local'

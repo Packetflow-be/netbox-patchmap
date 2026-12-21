@@ -60,9 +60,11 @@ A system job imports them twice a day (or `manage.py patchmap_advisories`), only
 Packages from the distribution's own archive (Ubuntu, Debian; the collector records each package's origin) are not
 judged on upstream version ranges, because distributions backport fixes: they get *Distribution package* (patched
 nightly, not counted as open). A known-exploited (P1) one asks the distribution whether this exact version is
-affected (Ubuntu's CVE API, Debian via OSV). Packages from vendor repositories are judged on their versions. NetBox needs outbound HTTPS to
-wid.cert-bund.de, cisa.gov, api.first.org, api.github.com, ubuntu.com and api.osv.dev, and to the feeds below, or
-only to a [feedhub](#feedhub-and-to-dos), which fetches all of them for it.
+affected (Ubuntu's CVE API, Debian via OSV); for a Proxmox kernel (`-pve`) it asks kernel.org's CVE record, which
+says which stable release has the fix. The match shows the answer per CVE (*Reason*). Packages from vendor
+repositories are judged on their versions. NetBox needs outbound HTTPS to wid.cert-bund.de, cisa.gov, api.first.org,
+api.github.com, ubuntu.com, api.osv.dev and cveawg.mitre.org, and to the feeds below, or only to a
+[feedhub](#feedhub-and-to-dos) (0.2.1 or newer for cveawg.mitre.org), which fetches all of them for it.
 
 **English first:** WID publishes in German only. Its titles and summaries are stored in English ("sudo:
 Vulnerability allows privilege escalation", "A local attacker can exploit a vulnerability in sudo. Impact: privilege

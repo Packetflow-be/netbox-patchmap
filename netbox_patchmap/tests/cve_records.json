@@ -1,0 +1,766 @@
+{
+ "CVE-2026-53266": {
+  "dataType": "CVE_RECORD",
+  "dataVersion": "5.2",
+  "cveMetadata": {
+   "cveId": "CVE-2026-53266",
+   "assignerOrgId": "416baaa9-dc9f-4396-8d5f-8c081fb06d67",
+   "assignerShortName": "Linux",
+   "state": "PUBLISHED"
+  },
+  "containers": {
+   "cna": {
+    "providerMetadata": {
+     "orgId": "416baaa9-dc9f-4396-8d5f-8c081fb06d67",
+     "shortName": "Linux",
+     "dateUpdated": "2026-08-05T12:34:43.383Z"
+    },
+    "affected": [
+     {
+      "product": "Linux",
+      "vendor": "Linux",
+      "defaultStatus": "unaffected",
+      "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git",
+      "programFiles": [
+       "net/bridge/netfilter/ebt_snat.c"
+      ],
+      "versions": [
+       {
+        "version": "63137bc5882a1882c553d389fdeeeace86ee1741",
+        "lessThan": "bf84ad7c7a9ede46e31afaa41a1ba06a159e8c87",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "63137bc5882a1882c553d389fdeeeace86ee1741",
+        "lessThan": "76280b78cc9f23bdc6438e10ad6dff148ef8375b",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "63137bc5882a1882c553d389fdeeeace86ee1741",
+        "lessThan": "b7e91939ba9be805a62a257fa4e227dffbb88fa0",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "63137bc5882a1882c553d389fdeeeace86ee1741",
+        "lessThan": "afd64b59c3de9bbbdd3759e834fdc55cda716e0b",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "63137bc5882a1882c553d389fdeeeace86ee1741",
+        "lessThan": "153ea96c806aea395daba907a4f88480b6ad5093",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "63137bc5882a1882c553d389fdeeeace86ee1741",
+        "lessThan": "b18675263db1147c8e1cab625400c13a0d87bd2d",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "63137bc5882a1882c553d389fdeeeace86ee1741",
+        "lessThan": "c9b5ff59feffb92a147a84a5aa28acd2cb8ff4c5",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "63137bc5882a1882c553d389fdeeeace86ee1741",
+        "lessThan": "67ba971ae02514d85818fe0c32549ab4bfa3bf49",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "2f3839075a5f8dcf116c1abe35b36b018ac62445",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "51ba2945a8ef65ae437c8f9ba05f0343aa82ae5b",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "b7d23c2c87584eb429f115c078ed511be8b18e29",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "5.4.73",
+        "lessThan": "5.5",
+        "status": "affected",
+        "versionType": "semver"
+       },
+       {
+        "version": "5.8.17",
+        "lessThan": "5.9",
+        "status": "affected",
+        "versionType": "semver"
+       },
+       {
+        "version": "5.9.2",
+        "lessThan": "5.10",
+        "status": "affected",
+        "versionType": "semver"
+       }
+      ]
+     },
+     {
+      "product": "Linux",
+      "vendor": "Linux",
+      "defaultStatus": "affected",
+      "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git",
+      "programFiles": [
+       "net/bridge/netfilter/ebt_snat.c"
+      ],
+      "versions": [
+       {
+        "version": "5.10",
+        "status": "affected"
+       },
+       {
+        "version": "0",
+        "lessThan": "5.10",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "5.10.259",
+        "lessThanOrEqual": "5.10.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "5.15.210",
+        "lessThanOrEqual": "5.15.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.1.176",
+        "lessThanOrEqual": "6.1.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.6.143",
+        "lessThanOrEqual": "6.6.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.12.94",
+        "lessThanOrEqual": "6.12.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.18.36",
+        "lessThanOrEqual": "6.18.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "7.0.13",
+        "lessThanOrEqual": "7.0.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "7.1",
+        "lessThanOrEqual": "*",
+        "status": "unaffected",
+        "versionType": "original_commit_for_fix"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "CVE-2026-52910": {
+  "dataType": "CVE_RECORD",
+  "dataVersion": "5.2",
+  "cveMetadata": {
+   "cveId": "CVE-2026-52910",
+   "assignerOrgId": "416baaa9-dc9f-4396-8d5f-8c081fb06d67",
+   "assignerShortName": "Linux",
+   "state": "PUBLISHED"
+  },
+  "containers": {
+   "cna": {
+    "providerMetadata": {
+     "orgId": "416baaa9-dc9f-4396-8d5f-8c081fb06d67",
+     "shortName": "Linux",
+     "dateUpdated": "2026-08-05T12:31:33.683Z"
+    },
+    "affected": [
+     {
+      "product": "Linux",
+      "vendor": "Linux",
+      "defaultStatus": "unaffected",
+      "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git",
+      "programFiles": [
+       "net/core/filter.c"
+      ],
+      "versions": [
+       {
+        "version": "538950a1b7527a0a52ccd9337e3fcd304f027f13",
+        "lessThan": "08264d5bba0bdd3a79bc2984fee09286aba0c4eb",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "538950a1b7527a0a52ccd9337e3fcd304f027f13",
+        "lessThan": "fec41484e7c2aa7ded44c541bba98872be937754",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "538950a1b7527a0a52ccd9337e3fcd304f027f13",
+        "lessThan": "c3e3fddda6b5d9ba505d218b4055e7d8a282ac57",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "538950a1b7527a0a52ccd9337e3fcd304f027f13",
+        "lessThan": "f8b8f1d4bb76098e87b8269a0631019648330e6d",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "538950a1b7527a0a52ccd9337e3fcd304f027f13",
+        "lessThan": "298db6167f81e9c470a57cf652e4e47757b4293e",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "538950a1b7527a0a52ccd9337e3fcd304f027f13",
+        "lessThan": "87dfb977bdb6eaa47e9993a34e18f44970f88b1f",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "538950a1b7527a0a52ccd9337e3fcd304f027f13",
+        "lessThan": "90e47dc5c572d1c73971ac51c7428803f42b78eb",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "538950a1b7527a0a52ccd9337e3fcd304f027f13",
+        "lessThan": "18fc650ccd7fe3376eca89203668cfb8268f60df",
+        "status": "affected",
+        "versionType": "git"
+       }
+      ]
+     },
+     {
+      "product": "Linux",
+      "vendor": "Linux",
+      "defaultStatus": "affected",
+      "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git",
+      "programFiles": [
+       "net/core/filter.c"
+      ],
+      "versions": [
+       {
+        "version": "4.5",
+        "status": "affected"
+       },
+       {
+        "version": "0",
+        "lessThan": "4.5",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "5.10.259",
+        "lessThanOrEqual": "5.10.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "5.15.210",
+        "lessThanOrEqual": "5.15.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.1.176",
+        "lessThanOrEqual": "6.1.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.6.143",
+        "lessThanOrEqual": "6.6.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.12.94",
+        "lessThanOrEqual": "6.12.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.18.36",
+        "lessThanOrEqual": "6.18.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "7.0.13",
+        "lessThanOrEqual": "7.0.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "7.1",
+        "lessThanOrEqual": "*",
+        "status": "unaffected",
+        "versionType": "original_commit_for_fix"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "CVE-2026-53362": {
+  "dataType": "CVE_RECORD",
+  "dataVersion": "5.2",
+  "cveMetadata": {
+   "cveId": "CVE-2026-53362",
+   "assignerOrgId": "416baaa9-dc9f-4396-8d5f-8c081fb06d67",
+   "assignerShortName": "Linux",
+   "state": "PUBLISHED"
+  },
+  "containers": {
+   "cna": {
+    "providerMetadata": {
+     "orgId": "416baaa9-dc9f-4396-8d5f-8c081fb06d67",
+     "shortName": "Linux",
+     "dateUpdated": "2026-08-17T04:50:29.351Z"
+    },
+    "affected": [
+     {
+      "product": "Linux",
+      "vendor": "Linux",
+      "defaultStatus": "unaffected",
+      "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git",
+      "programFiles": [
+       "net/ipv6/ip6_output.c"
+      ],
+      "versions": [
+       {
+        "version": "773ba4fe9104a64a54d1c00f0fb6ffb95def2b03",
+        "lessThan": "14200d435af9a9eeb444f529fc2f689a236b7962",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "773ba4fe9104a64a54d1c00f0fb6ffb95def2b03",
+        "lessThan": "65fb14cbebb0cd0eff903a22d33537ddc8b95769",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "773ba4fe9104a64a54d1c00f0fb6ffb95def2b03",
+        "lessThan": "46f201f8b4c39633a1fa3dc12459f506d470993d",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "773ba4fe9104a64a54d1c00f0fb6ffb95def2b03",
+        "lessThan": "6374fb9edf72c67a118a2c214a0dddd04c921e0a",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "773ba4fe9104a64a54d1c00f0fb6ffb95def2b03",
+        "lessThan": "e9eacf19281ea2498b36291b56c9606118c2d74e",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "773ba4fe9104a64a54d1c00f0fb6ffb95def2b03",
+        "lessThan": "736b380e28d0480c7bc3e022f1950f31fe53a7c5",
+        "status": "affected",
+        "versionType": "git"
+       }
+      ]
+     },
+     {
+      "product": "Linux",
+      "vendor": "Linux",
+      "defaultStatus": "affected",
+      "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git",
+      "programFiles": [
+       "net/ipv6/ip6_output.c"
+      ],
+      "versions": [
+       {
+        "version": "6.0",
+        "status": "affected"
+       },
+       {
+        "version": "0",
+        "lessThan": "6.0",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.1.177",
+        "lessThanOrEqual": "6.1.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.6.144",
+        "lessThanOrEqual": "6.6.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.12.95",
+        "lessThanOrEqual": "6.12.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.18.38",
+        "lessThanOrEqual": "6.18.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "7.1.3",
+        "lessThanOrEqual": "7.1.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "7.2",
+        "lessThanOrEqual": "*",
+        "status": "unaffected",
+        "versionType": "original_commit_for_fix"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "CVE-2026-31431": {
+  "dataType": "CVE_RECORD",
+  "dataVersion": "5.2",
+  "cveMetadata": {
+   "cveId": "CVE-2026-31431",
+   "assignerOrgId": "416baaa9-dc9f-4396-8d5f-8c081fb06d67",
+   "assignerShortName": "Linux",
+   "state": "PUBLISHED"
+  },
+  "containers": {
+   "cna": {
+    "providerMetadata": {
+     "orgId": "416baaa9-dc9f-4396-8d5f-8c081fb06d67",
+     "shortName": "Linux",
+     "dateUpdated": "2026-08-05T12:22:25.522Z"
+    },
+    "affected": [
+     {
+      "product": "Linux",
+      "vendor": "Linux",
+      "defaultStatus": "unaffected",
+      "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git",
+      "programFiles": [
+       "crypto/af_alg.c",
+       "crypto/algif_aead.c",
+       "crypto/algif_skcipher.c",
+       "include/crypto/if_alg.h"
+      ],
+      "versions": [
+       {
+        "version": "72548b093ee38a6d4f2a19e6ef1948ae05c181f7",
+        "lessThan": "893d22e0135fa394db81df88697fba6032747667",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "72548b093ee38a6d4f2a19e6ef1948ae05c181f7",
+        "lessThan": "19d43105a97be0810edbda875f2cd03f30dc130c",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "72548b093ee38a6d4f2a19e6ef1948ae05c181f7",
+        "lessThan": "961cfa271a918ad4ae452420e7c303149002875b",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "72548b093ee38a6d4f2a19e6ef1948ae05c181f7",
+        "lessThan": "3115af9644c342b356f3f07a4dd1c8905cd9a6fc",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "72548b093ee38a6d4f2a19e6ef1948ae05c181f7",
+        "lessThan": "8b88d99341f139e23bdeb1027a2a3ae10d341d82",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "72548b093ee38a6d4f2a19e6ef1948ae05c181f7",
+        "lessThan": "fafe0fa2995a0f7073c1c358d7d3145bcc9aedd8",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "72548b093ee38a6d4f2a19e6ef1948ae05c181f7",
+        "lessThan": "ce42ee423e58dffa5ec03524054c9d8bfd4f6237",
+        "status": "affected",
+        "versionType": "git"
+       },
+       {
+        "version": "72548b093ee38a6d4f2a19e6ef1948ae05c181f7",
+        "lessThan": "a664bf3d603dc3bdcf9ae47cc21e0daec706d7a5",
+        "status": "affected",
+        "versionType": "git"
+       }
+      ]
+     },
+     {
+      "product": "Linux",
+      "vendor": "Linux",
+      "defaultStatus": "affected",
+      "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git",
+      "programFiles": [
+       "crypto/af_alg.c",
+       "crypto/algif_aead.c",
+       "crypto/algif_skcipher.c",
+       "include/crypto/if_alg.h"
+      ],
+      "versions": [
+       {
+        "version": "4.14",
+        "status": "affected"
+       },
+       {
+        "version": "0",
+        "lessThan": "4.14",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "5.10.254",
+        "lessThanOrEqual": "5.10.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "5.15.204",
+        "lessThanOrEqual": "5.15.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.1.170",
+        "lessThanOrEqual": "6.1.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.6.137",
+        "lessThanOrEqual": "6.6.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.12.85",
+        "lessThanOrEqual": "6.12.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.18.22",
+        "lessThanOrEqual": "6.18.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "6.19.12",
+        "lessThanOrEqual": "6.19.*",
+        "status": "unaffected",
+        "versionType": "semver"
+       },
+       {
+        "version": "7.0",
+        "lessThanOrEqual": "*",
+        "status": "unaffected",
+        "versionType": "original_commit_for_fix"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "CVE-2022-0847": {
+  "dataType": "CVE_RECORD",
+  "dataVersion": "5.1",
+  "cveMetadata": {
+   "cveId": "CVE-2022-0847",
+   "assignerOrgId": "53f830b8-0a3f-465b-8143-3b8a9948e749",
+   "assignerShortName": "redhat",
+   "state": "PUBLISHED"
+  },
+  "containers": {
+   "cna": {
+    "providerMetadata": {
+     "orgId": "53f830b8-0a3f-465b-8143-3b8a9948e749",
+     "shortName": "redhat",
+     "dateUpdated": "2024-01-12T16:06:14.073Z"
+    },
+    "affected": [
+     {
+      "vendor": "n/a",
+      "product": "kernel",
+      "versions": [
+       {
+        "version": "Linux Kernel 5.17 rc6",
+        "status": "affected"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "DEBIAN-CVE-2026-123158": {
+  "id": "DEBIAN-CVE-2026-123158",
+  "upstream": [
+   "CVE-2026-123158"
+  ],
+  "affected": [
+   {
+    "package": {
+     "name": "openssh",
+     "ecosystem": "Debian:12",
+     "purl": "pkg:deb/debian/openssh?arch=source&distro=bookworm"
+    },
+    "ranges": [
+     {
+      "type": "ECOSYSTEM",
+      "events": [
+       {
+        "introduced": "0"
+       }
+      ]
+     }
+    ],
+    "versions": [
+     "1:10.0p1-1",
+     "1:9.9p2-2"
+    ],
+    "ecosystem_specific": {
+     "urgency": "unimportant"
+    },
+    "database_specific": {
+     "source": "https://storage.googleapis.com/debian-osv/debian-cve-osv/DEBIAN-CVE-2026-123158.json"
+    }
+   },
+   {
+    "package": {
+     "name": "openssh",
+     "ecosystem": "Debian:13",
+     "purl": "pkg:deb/debian/openssh?arch=source&distro=trixie"
+    },
+    "ranges": [
+     {
+      "type": "ECOSYSTEM",
+      "events": [
+       {
+        "introduced": "0"
+       }
+      ]
+     }
+    ],
+    "versions": [
+     "1:10.0p1-7",
+     "1:10.6p2-1~bpo13+1"
+    ],
+    "ecosystem_specific": {
+     "urgency": "unimportant"
+    },
+    "database_specific": {
+     "source": "https://storage.googleapis.com/debian-osv/debian-cve-osv/DEBIAN-CVE-2026-123158.json"
+    }
+   },
+   {
+    "package": {
+     "name": "openssh",
+     "ecosystem": "Debian:14",
+     "purl": "pkg:deb/debian/openssh?arch=source&distro=forky"
+    },
+    "ranges": [
+     {
+      "type": "ECOSYSTEM",
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "1:10.6p2-1"
+       }
+      ]
+     }
+    ],
+    "versions": [
+     "1:10.0p1-7",
+     "1:10.6p2-1~bpo13+1"
+    ],
+    "ecosystem_specific": {
+     "urgency": "unimportant"
+    },
+    "database_specific": {
+     "source": "https://storage.googleapis.com/debian-osv/debian-cve-osv/DEBIAN-CVE-2026-123158.json"
+    }
+   },
+   {
+    "package": {
+     "name": "openssh-gssapi",
+     "ecosystem": "Debian:14",
+     "purl": "pkg:deb/debian/openssh-gssapi?arch=source&distro=forky"
+    },
+    "ranges": [
+     {
+      "type": "ECOSYSTEM",
+      "events": [
+       {
+        "introduced": "0"
+       },
+       {
+        "fixed": "1:10.6p2-1"
+       }
+      ]
+     }
+    ],
+    "versions": [
+     "1:10.4p1-5",
+     "1:10.6p2-1~bpo13+1"
+    ],
+    "ecosystem_specific": {
+     "urgency": "unimportant"
+    },
+    "database_specific": {
+     "source": "https://storage.googleapis.com/debian-osv/debian-cve-osv/DEBIAN-CVE-2026-123158.json"
+    }
+   }
+  ]
+ }
+}

@@ -102,9 +102,10 @@ class AdvisoryMatchSerializer(PrimaryModelSerializer):
         model = AdvisoryMatch
         fields = (
             'id', 'url', 'display_url', 'display', 'advisory', 'installation', 'status', 'priority', 'cves',
-            'known_exploited', 'reviewed', 'description', 'owner', 'comments', 'tags', 'custom_fields', 'created',
-            'last_updated',
+            'known_exploited', 'reviewed', 'reason', 'description', 'owner', 'comments', 'tags', 'custom_fields',
+            'created', 'last_updated',
         )
+        read_only_fields = ('reason',)
         brief_fields = ('id', 'url', 'display', 'status', 'priority', 'description')
 
 
