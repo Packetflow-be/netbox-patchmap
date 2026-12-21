@@ -25,7 +25,9 @@ class EngineTest(TestCase):
         self.assertTrue(adv.DISTRO_BUILD.search('7.0.0-48-generic'))
         self.assertTrue(adv.DISTRO_BUILD.search('7.0.14-30-pve'))
         self.assertFalse(adv.DISTRO_BUILD.search('4.7.7'))
-        self.assertFalse(adv.DISTRO_BUILD.search('package zabbix-agent2 1:8.0.0-1+ubuntu24.04'[:28]))
+        self.assertFalse(adv.DISTRO_BUILD.search('1:8.0.0-1+ubuntu24.04'))
+        self.assertTrue(adv.DISTRO_BUILD.search('1:9.6p1-3ubuntu13.15'))
+        self.assertTrue(adv.DISTRO_BUILD.search('5.0.2-1build1'))
 
     def test_kev_only_for_the_named_product(self):
         kev = {'CVE-1': 'Fortinet FortiWeb', 'CVE-2': 'Fortinet FortiOS'}
@@ -218,6 +220,22 @@ class DistroVerdictTest(TestCase):
         new = self._inst('debian', 'trixie', '1:10.0p1-7+deb13u1')
         self.assertEqual(adv.distro_verdict(old, ['CVE-1'], f), 'affected')
         self.assertEqual(adv.distro_verdict(new, ['CVE-1'], f), 'fixed')
+
+    def test_debian_unimportant_without_fix_is_check(self):
+        data = {'affected': [{'package': {'ecosystem': 'Debian:13', 'name': 'openssh'},
+                              'ranges': [{'type': 'ECOSYSTEM', 'events': [{'introduced': '0'}]}],
+                              'ecosystem_specific': {'urgency': 'unimportant'}}]}
+        f = lambda url, **k: data  # noqa: E731
+        self.assertEqual(adv.distro_verdict(self._inst('debian', 'trixie', '1:10.0p1-7+deb13u4'), ['CVE-1'], f),
+                         'check')
+
+    def test_local_origin_decides_by_version(self):
+        outdated = self._inst('ubuntu', 'noble')
+        outdated.origin = 'local'
+        self.assertTrue(outdated.is_distribution_build)
+        vendor = Installation(version='7.4.9', package_version='1:7.4.9-1+ubuntu24.04', origin='local',
+                              distribution='ubuntu', distribution_release='noble')
+        self.assertFalse(vendor.is_distribution_build)  # a vendor's +ubuntu24.04 is not Ubuntu's own revision
 
     def test_unknown_to_the_distribution_stays_check(self):
         def f(url, **k):

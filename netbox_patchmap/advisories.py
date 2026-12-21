@@ -31,7 +31,8 @@ SEVERITY = {'niedrig': 'low', 'mittel': 'medium', 'hoch': 'high', 'kritisch': 'c
 # A distribution's build (Ubuntu, Debian): it backports fixes without changing the upstream version, so upstream
 # version ranges can't say it is affected; a person (or the distribution's own data) decides.
 DISTRO_BUILD = re.compile(
-    r'ubuntu|\+deb\d|deb\d+u\d|~bpo'  # package versions (in the installation's description)
+    # The distributions' own revisions: 3ubuntu13.15, 1build1, +deb13u4, ~bpo; not a vendor's "+ubuntu24.04"
+    r'\dubuntu\d|\dbuild\d|\+deb\d+u\d|deb\d+u\d|~bpo'
     r'|-(generic|virtual|lowlatency|kvm|aws|azure|gcp|oracle|raspi|pve|amd64|arm64|cloud-amd64|rpi\w*)$',  # kernels
     re.IGNORECASE,
 )
@@ -281,6 +282,10 @@ def debian_status(cve, source_package, codename, version, fetcher):
             continue
         fixed = [ev['fixed'] for r in aff.get('ranges', []) for ev in r.get('events', []) if 'fixed' in ev]
         if not fixed:
+            # No fix in this release. "unimportant": Debian doesn't consider it a security issue for its build
+            # (no update will come); a person decides, so check rather than affected.
+            if (aff.get('ecosystem_specific') or {}).get('urgency') == 'unimportant':
+                return None
             return 'affected'
         return 'fixed' if dpkg_compare(version, fixed[0]) >= 0 else 'affected'
     return 'not_affected'
