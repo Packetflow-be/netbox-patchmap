@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 (2026-12-21)
+
+The WID feed (~50 MB of JSON) is read one entry at a time instead of parsed whole: the import's peak memory drops
+by about a third. A manual import next to a busy NetBox on a 4 GB VM ran it out of memory.
+
 ## 0.2.0 (2026-12-21)
 
 Distribution packages are judged by the distribution, not by upstream version ranges (backports made those lie):

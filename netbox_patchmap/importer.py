@@ -47,9 +47,8 @@ def _since(days):
 def import_wid(software, fetcher, log, days):
     """Advisories from the WID feed that name software in use; returns the ones created or updated."""
     since, first = _since(days)
-    feed = fetcher(_setting('wid_feed'), timeout=300)['feed']['entry']
     changed = []
-    for entry in feed:
+    for entry in adv.feed_entries(fetcher(_setting('wid_feed'), timeout=300, raw=True)):
         when = _dt(entry.get('published') if first else entry.get('updated'))
         if when is None or when < since:
             continue

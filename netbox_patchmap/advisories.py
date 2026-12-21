@@ -44,13 +44,37 @@ OSV_VULN = 'https://api.osv.dev/v1/vulns/{}'
 DEBIAN_MAJOR = {'buster': '10', 'bullseye': '11', 'bookworm': '12', 'trixie': '13', 'forky': '14'}
 
 
-def fetch(url, timeout=120, headers=None):
+def fetch(url, timeout=120, headers=None, raw=False):
+    """JSON from url; raw=True returns the bytes (for feed_entries on big feeds)."""
     req = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept-Encoding': 'gzip', **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (https URLs from settings)
         data = r.read()
         if r.headers.get('Content-Encoding') == 'gzip':
             data = gzip.decompress(data)
-    return json.loads(data)
+    return data if raw else json.loads(data)
+
+
+def feed_entries(feed):
+    """The entries of a ROLIE feed one at a time, without building the whole document (the WID feed is ~50 MB of
+    JSON: parsed at once it takes hundreds of MB, too much next to NetBox). Accepts the parsed dict too (tests)."""
+    if isinstance(feed, dict):
+        yield from feed.get('feed', {}).get('entry', [])
+        return
+    text = feed.decode('utf-8') if isinstance(feed, (bytes, bytearray)) else feed
+    del feed
+    start = text.find('"entry"')
+    if start < 0:
+        return
+    i = text.find('[', start) + 1
+    decoder = json.JSONDecoder()
+    n = len(text)
+    while i < n:
+        while i < n and text[i] in ' \t\r\n,':
+            i += 1
+        if i >= n or text[i] == ']':
+            return
+        entry, i = decoder.raw_decode(text, i)
+        yield entry
 
 
 #

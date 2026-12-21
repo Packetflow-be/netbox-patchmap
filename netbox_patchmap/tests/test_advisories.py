@@ -35,6 +35,13 @@ class EngineTest(TestCase):
         self.assertEqual(adv.priority([], 'medium', 5.0, 0.2), 'p2')
         self.assertEqual(adv.priority([], 'medium', 5.0, 0.01), 'p3')
 
+    def test_feed_entries_streams_bytes(self):
+        import json as _json
+        raw = _json.dumps({'feed': {'id': 'x', 'entry': [{'id': 'A'}, {'id': 'B', 'n': [1, {'x': ']'}]}]}}).encode()
+        self.assertEqual([e['id'] for e in adv.feed_entries(raw)], ['A', 'B'])
+        self.assertEqual([e['id'] for e in adv.feed_entries({'feed': {'entry': [{'id': 'C'}]}})], ['C'])
+        self.assertEqual(list(adv.feed_entries(b'{"feed": {"entry": []}}')), [])
+
     def test_csaf_products_and_github_repo(self):
         products = adv.csaf_products(DOC)
         self.assertIn({'name': 'Zabbix / Zabbix / <8.0.1', 'range': '<8.0.1', 'cves': ['CVE-2026-1']}, products)
