@@ -1,0 +1,24 @@
+{% extends "ui/panels/_base.html" %}
+{% load i18n %}
+
+{% block panel_content %}
+  <div class="card-body">
+    {% if object.action %}
+      <h3 class="h5">{% trans "To do" %}</h3>
+      <pre class="mb-3" style="white-space: pre-wrap">{{ object.action }}</pre>
+    {% endif %}
+    {% if object.summary %}
+      <h3 class="h5">{% trans "Summary" %}</h3>
+      <pre class="mb-3" style="white-space: pre-wrap">{{ object.summary }}</pre>
+    {% endif %}
+    {% if object.link or object.log_url %}
+      <p class="mb-0">
+        {% if object.link %}<a href="{{ object.link }}" target="_blank" rel="noopener" class="me-3"><i class="mdi mdi-open-in-new"></i> {% trans "More" %}</a>{% endif %}
+        {% if object.log_url %}<a href="{{ object.log_url }}" target="_blank" rel="noopener"><i class="mdi mdi-text-box-outline"></i> {% trans "Whole log (feedhub)" %}</a>{% endif %}
+      </p>
+    {% endif %}
+    {% if not object.action and not object.summary and not object.link and not object.log_url %}
+      <span class="text-muted">{% trans "No details." %}</span>
+    {% endif %}
+  </div>
+{% endblock panel_content %}

@@ -14,4 +14,8 @@ urlpatterns = [
     path('advisories/<int:pk>/', include(get_model_urls('netbox_patchmap', 'advisory'))),
     path('matches/', include(get_model_urls('netbox_patchmap', 'advisorymatch', detail=False))),
     path('matches/<int:pk>/', include(get_model_urls('netbox_patchmap', 'advisorymatch'))),
+    path('todos/', include(get_model_urls('netbox_patchmap', 'todo', detail=False))),
+    path('todos/<int:pk>/', include(get_model_urls('netbox_patchmap', 'todo'))),
+    path('expected-runs/', include(get_model_urls('netbox_patchmap', 'expectedrun', detail=False))),
+    path('expected-runs/<int:pk>/', include(get_model_urls('netbox_patchmap', 'expectedrun'))),
 ]

@@ -3,9 +3,10 @@ from django.utils.translation import gettext_lazy as _
 
 from netbox.tables import PrimaryModelTable, columns
 
-from .models import Advisory, AdvisoryMatch, Installation, Software
+from .models import Advisory, AdvisoryMatch, ExpectedRun, Installation, Software, Todo
 
-__all__ = ('AdvisoryMatchTable', 'AdvisoryTable', 'InstallationTable', 'SoftwareTable')
+__all__ = ('AdvisoryMatchTable', 'AdvisoryTable', 'ExpectedRunTable', 'InstallationTable', 'SoftwareTable',
+           'TodoTable')
 
 VERSIONS = (
     '{% for version, count in record.versions_in_use %}'
@@ -121,3 +122,54 @@ class AdvisoryMatchTable(PrimaryModelTable):
 
     def render_match(self, record):
         return str(record)
+
+
+TARGET = ('{% if record.target %}<a href="{{ record.target.get_absolute_url }}">{{ record.target }}</a>'
+          '{% else %}{{ record.host|placeholder }}{% endif %}')
+
+
+class TodoTable(PrimaryModelTable):
+    title = tables.Column(verbose_name=_('To-do'), linkify=True)
+    priority = columns.ChoiceFieldColumn(verbose_name=_('Priority'))
+    status = columns.ChoiceFieldColumn(verbose_name=_('Status'))
+    kind = columns.ChoiceFieldColumn(verbose_name=_('Kind'))
+    channel = tables.Column(verbose_name=_('Channel'))
+    site = tables.Column(verbose_name=_('Site'), linkify=True)
+    target = columns.TemplateColumn(verbose_name=_('On'), template_code=TARGET, orderable=False)
+    device = tables.Column(verbose_name=_('Device'), linkify=True)
+    virtual_machine = tables.Column(verbose_name=_('Virtual machine'), linkify=True)
+    advisory = tables.Column(verbose_name=_('Advisory'), linkify=True)
+    first_seen = columns.DateTimeColumn(verbose_name=_('First seen'), timespec='minutes')
+    last_seen = columns.DateTimeColumn(verbose_name=_('Last seen'), timespec='minutes')
+    closed = columns.DateTimeColumn(verbose_name=_('Closed'), timespec='minutes')
+    tags = columns.TagColumn(url_name='plugins:netbox_patchmap:todo_list')
+
+    class Meta(PrimaryModelTable.Meta):
+        model = Todo
+        fields = ('pk', 'id', 'title', 'priority', 'status', 'kind', 'channel', 'key', 'site', 'site_slug',
+                  'target', 'host', 'device', 'virtual_machine', 'advisory', 'source', 'action', 'occurrences',
+                  'first_seen', 'last_seen', 'closed', 'description', 'comments', 'tags', 'created', 'last_updated')
+        default_columns = ('pk', 'priority', 'title', 'target', 'site', 'channel', 'status', 'first_seen',
+                           'last_seen')
+
+
+class ExpectedRunTable(PrimaryModelTable):
+    unit = tables.Column(verbose_name=_('Unit'), linkify=True)
+    site = tables.Column(verbose_name=_('Site'), linkify=True)
+    every = tables.Column(verbose_name=_('Every (min)'))
+    enabled = columns.BooleanColumn(verbose_name=_('Enabled'))
+    learned = columns.BooleanColumn(verbose_name=_('Learned'))
+    last_run = columns.DateTimeColumn(verbose_name=_('Last run'), timespec='minutes')
+    last_result = columns.TemplateColumn(
+        verbose_name=_('Result'), orderable=False,
+        template_code='{% if value %}{% badge value bg_color=record.get_result_color %}{% endif %}'
+                      '{% if record.is_overdue %} <span class="badge text-bg-orange">overdue</span>{% endif %}',
+    )
+    last_success = columns.DateTimeColumn(verbose_name=_('Last success'), timespec='minutes')
+    tags = columns.TagColumn(url_name='plugins:netbox_patchmap:expectedrun_list')
+
+    class Meta(PrimaryModelTable.Meta):
+        model = ExpectedRun
+        fields = ('pk', 'id', 'unit', 'site', 'site_slug', 'every', 'enabled', 'learned', 'host', 'last_run',
+                  'last_result', 'last_success', 'description', 'comments', 'tags', 'created', 'last_updated')
+        default_columns = ('pk', 'unit', 'site_slug', 'every', 'host', 'last_run', 'last_result', 'enabled')

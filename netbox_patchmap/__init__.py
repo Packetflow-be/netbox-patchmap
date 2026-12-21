@@ -1,6 +1,6 @@
 from netbox.plugins import PluginConfig
 
-__version__ = '0.4.1'
+__version__ = '0.5.0'
 
 
 class PatchmapConfig(PluginConfig):
@@ -25,6 +25,18 @@ class PatchmapConfig(PluginConfig):
         # names software in use (advisory_match or the software's name) is a match to check. 'software' (slugs)
         # limits what a feed can match.
         'feeds': [],
+        # feedhub (github.com/Packetflow-be/feedhub): advisory data through its mirror, to-dos from its events
+        'feedhub_url': '',             # e.g. https://feed.internal.example.com; empty = no feedhub
+        'feedhub_token': '',           # a feedhub token with read: [events, mirror] for this site
+        'feedhub_verify_tls': True,
+        'feedhub_mirror': True,        # False: advisories straight from the internet, only events from feedhub
+        # To-dos (a system job every 5 minutes)
+        'advisory_max_age_days': 3,    # older advisory data opens a to-do
+        'todo_keep_days': 180,         # done to-dos are deleted after this long
+        'netbox_url': '',              # links in Teams cards, e.g. https://netbox.example.com
+        # Teams cards: [{'webhook_url': ..., 'channels': ['runs', 'patching', 'advisories', 'patchmap'] or None
+        # for all, 'immediate': 'p2', 'digest': 'p3', 'digest_at': '07:00', 'resolved': True, 'title': ...}]
+        'notifications': [],
     }
 
     def ready(self):

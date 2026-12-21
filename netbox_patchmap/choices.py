@@ -119,3 +119,45 @@ class DistributionChoices(ChoiceSet):
         (UBUNTU, _('Ubuntu'), 'orange'),
         (DEBIAN, _('Debian'), 'red'),
     )
+
+
+class TodoStatusChoices(ChoiceSet):
+    OPEN = 'open'
+    DONE = 'done'
+
+    CHOICES = (
+        (OPEN, _('Open'), 'red'),
+        (DONE, _('Done'), 'green'),
+    )
+
+
+class TodoPriorityChoices(ChoiceSet):
+    P1 = 'p1'
+    P2 = 'p2'
+    P3 = 'p3'
+    P4 = 'p4'
+
+    CHOICES = (
+        (P1, _('P1'), 'red'),
+        (P2, _('P2'), 'orange'),
+        (P3, _('P3'), 'yellow'),
+        (P4, _('P4'), 'gray'),
+    )
+
+
+class TodoKindChoices(ChoiceSet):
+    ITEM = 'item'
+    RUN = 'run'
+    MISSED = 'missed'
+    ADVISORY = 'advisory'
+    SYSTEM = 'system'
+    MANUAL = 'manual'
+
+    CHOICES = (
+        (ITEM, _('Reported item'), 'blue'),
+        (RUN, _('Failed run'), 'red'),
+        (MISSED, _('Missed run'), 'orange'),
+        (ADVISORY, _('Advisory'), 'purple'),
+        (SYSTEM, _('Patch map'), 'gray'),
+        (MANUAL, _('Manual'), 'cyan'),
+    )

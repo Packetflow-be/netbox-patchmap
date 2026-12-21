@@ -1,7 +1,9 @@
 from django import forms
+from django.utils import timezone
+from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
 
-from dcim.models import Device, Manufacturer, Platform
+from dcim.models import Device, Manufacturer, Platform, Site
 from ipam.models import Service
 from netbox.forms import PrimaryModelBulkEditForm, PrimaryModelFilterSetForm, PrimaryModelForm, PrimaryModelImportForm
 from utilities.forms import add_blank_choice
@@ -25,10 +27,20 @@ from .choices import (
     PriorityChoices,
     SeverityChoices,
     SoftwareKindChoices,
+    TodoKindChoices,
+    TodoPriorityChoices,
+    TodoStatusChoices,
 )
-from .models import Advisory, AdvisoryMatch, Installation, Software
+from .models import Advisory, AdvisoryMatch, ExpectedRun, Installation, Software, Todo
 
 __all__ = (
+    'ExpectedRunBulkEditForm',
+    'ExpectedRunFilterForm',
+    'ExpectedRunForm',
+    'ExpectedRunImportForm',
+    'TodoBulkEditForm',
+    'TodoFilterForm',
+    'TodoForm',
     'AdvisoryFilterForm',
     'AdvisoryForm',
     'AdvisoryMatchBulkEditForm',
@@ -294,4 +306,140 @@ class AdvisoryMatchFilterForm(PrimaryModelFilterSetForm):
     device_id = DynamicModelMultipleChoiceField(queryset=Device.objects.all(), required=False, label=_('Device'))
     virtual_machine_id = DynamicModelMultipleChoiceField(queryset=VirtualMachine.objects.all(), required=False,
                                                          label=_('Virtual machine'))
+    tag = TagFilterField(model)
+
+
+YES_NO = ((None, '---------'), (True, _('Yes')), (False, _('No')))
+
+
+#
+# To-dos
+#
+
+class TodoForm(PrimaryModelForm):
+    site = DynamicModelChoiceField(label=_('Site'), queryset=Site.objects.all(), required=False)
+    device = DynamicModelChoiceField(label=_('Device'), queryset=Device.objects.all(), required=False)
+    virtual_machine = DynamicModelChoiceField(label=_('Virtual machine'), queryset=VirtualMachine.objects.all(),
+                                              required=False)
+    key = forms.CharField(label=_('Key'), max_length=200, required=False,
+                          help_text=_('Left empty for a to-do entered by hand: made from the title'))
+
+    fieldsets = (
+        FieldSet('title', 'status', 'priority', 'channel', 'key', 'site', 'tags', name=_('To-do')),
+        FieldSet('device', 'virtual_machine', 'link', 'action', 'summary', name=_('Details')),
+    )
+
+    class Meta:
+        model = Todo
+        fields = ('title', 'status', 'priority', 'channel', 'key', 'site', 'device', 'virtual_machine', 'link',
+                  'action', 'summary', 'description', 'owner', 'comments', 'tags')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.instance.pk:
+            self.initial.setdefault('channel', 'manual')
+
+    def clean(self):
+        super().clean()
+        data = self.cleaned_data
+        if not self.instance.pk:
+            self.instance.kind = TodoKindChoices.MANUAL
+            self.instance.source = 'manual'
+        if not data.get('key'):
+            stamp = f'{timezone.now():%Y%m%d%H%M%S}'
+            data['key'] = self.instance.key or f"{slugify(data.get('title') or 'todo')[:150]}-{stamp}"
+        site = data.get('site')
+        self.instance.site_slug = site.slug if site else (self.instance.site_slug if self.instance.pk else '')
+        return data
+
+
+class TodoBulkEditForm(PrimaryModelBulkEditForm):
+    status = forms.ChoiceField(label=_('Status'), choices=add_blank_choice(TodoStatusChoices), required=False)
+    priority = forms.ChoiceField(label=_('Priority'), choices=add_blank_choice(TodoPriorityChoices), required=False)
+
+    model = Todo
+    fieldsets = (FieldSet('status', 'priority', 'description'),)
+    nullable_fields = ('description', 'comments')
+
+
+class TodoFilterForm(PrimaryModelFilterSetForm):
+    model = Todo
+    fieldsets = (
+        FieldSet('q', 'filter_id', 'tag'),
+        FieldSet('open', 'status', 'priority', 'kind', 'channel', name=_('To-do')),
+        FieldSet('site_id', 'device_id', 'virtual_machine_id', name=_('Where')),
+    )
+    open = forms.NullBooleanField(label=_('Open'), required=False, widget=forms.Select(choices=YES_NO))
+    status = forms.MultipleChoiceField(label=_('Status'), choices=TodoStatusChoices, required=False)
+    priority = forms.MultipleChoiceField(label=_('Priority'), choices=TodoPriorityChoices, required=False)
+    kind = forms.MultipleChoiceField(label=_('Kind'), choices=TodoKindChoices, required=False)
+    channel = forms.MultipleChoiceField(label=_('Channel'), required=False, choices=(
+        ('runs', 'runs'), ('patching', 'patching'), ('advisories', 'advisories'), ('patchmap', 'patchmap'),
+        ('manual', 'manual')))
+    site_id = DynamicModelMultipleChoiceField(queryset=Site.objects.all(), required=False, label=_('Site'))
+    device_id = DynamicModelMultipleChoiceField(queryset=Device.objects.all(), required=False, label=_('Device'))
+    virtual_machine_id = DynamicModelMultipleChoiceField(queryset=VirtualMachine.objects.all(), required=False,
+                                                         label=_('Virtual machine'))
+    tag = TagFilterField(model)
+
+
+#
+# Expected runs
+#
+
+class ExpectedRunForm(PrimaryModelForm):
+    site = DynamicModelChoiceField(label=_('Site'), queryset=Site.objects.all(), required=False)
+
+    fieldsets = (
+        FieldSet('unit', 'site', 'site_slug', 'every', 'enabled', 'host', 'description', 'tags',
+                 name=_('Expected run')),
+    )
+
+    class Meta:
+        model = ExpectedRun
+        fields = ('unit', 'site', 'site_slug', 'every', 'enabled', 'host', 'description', 'owner', 'comments',
+                  'tags')
+
+    def clean(self):
+        super().clean()
+        site = self.cleaned_data.get('site')
+        if site and not self.cleaned_data.get('site_slug'):
+            self.cleaned_data['site_slug'] = site.slug
+        return self.cleaned_data
+
+
+class ExpectedRunImportForm(PrimaryModelImportForm):
+    site = CSVModelChoiceField(label=_('Site'), queryset=Site.objects.all(), required=False, to_field_name='slug')
+
+    class Meta:
+        model = ExpectedRun
+        fields = ('unit', 'site', 'site_slug', 'every', 'enabled', 'host', 'description', 'comments', 'tags')
+
+    def clean(self):
+        super().clean()
+        site = self.cleaned_data.get('site')
+        if site and not self.cleaned_data.get('site_slug'):
+            self.cleaned_data['site_slug'] = site.slug
+        return self.cleaned_data
+
+
+class ExpectedRunBulkEditForm(PrimaryModelBulkEditForm):
+    every = forms.IntegerField(label=_('Every (minutes)'), min_value=1, required=False)
+    enabled = forms.NullBooleanField(label=_('Enabled'), required=False, widget=forms.Select(choices=YES_NO))
+
+    model = ExpectedRun
+    fieldsets = (FieldSet('every', 'enabled', 'description'),)
+    nullable_fields = ('description', 'comments')
+
+
+class ExpectedRunFilterForm(PrimaryModelFilterSetForm):
+    model = ExpectedRun
+    fieldsets = (
+        FieldSet('q', 'filter_id', 'tag'),
+        FieldSet('site_id', 'enabled', 'learned', 'overdue', name=_('Expected run')),
+    )
+    site_id = DynamicModelMultipleChoiceField(queryset=Site.objects.all(), required=False, label=_('Site'))
+    enabled = forms.NullBooleanField(label=_('Enabled'), required=False, widget=forms.Select(choices=YES_NO))
+    learned = forms.NullBooleanField(label=_('Learned'), required=False, widget=forms.Select(choices=YES_NO))
+    overdue = forms.NullBooleanField(label=_('Overdue'), required=False, widget=forms.Select(choices=YES_NO))
     tag = TagFilterField(model)

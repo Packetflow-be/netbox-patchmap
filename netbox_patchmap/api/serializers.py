@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from dcim.api.serializers import DeviceSerializer, ManufacturerSerializer, PlatformSerializer
+from dcim.api.serializers import DeviceSerializer, ManufacturerSerializer, PlatformSerializer, SiteSerializer
 from ipam.api.serializers import ServiceSerializer
 from ipam.models import Service
 from netbox.api.fields import ChoiceField, SerializedPKRelatedField
@@ -16,10 +16,14 @@ from ..choices import (
     PriorityChoices,
     SeverityChoices,
     SoftwareKindChoices,
+    TodoKindChoices,
+    TodoPriorityChoices,
+    TodoStatusChoices,
 )
-from ..models import Advisory, AdvisoryMatch, Installation, Software
+from ..models import Advisory, AdvisoryMatch, ExpectedRun, Installation, Software, Todo
 
-__all__ = ('AdvisoryMatchSerializer', 'AdvisorySerializer', 'InstallationSerializer', 'SoftwareSerializer')
+__all__ = ('AdvisoryMatchSerializer', 'AdvisorySerializer', 'ExpectedRunSerializer', 'InstallationSerializer',
+           'SoftwareSerializer', 'TodoSerializer')
 
 
 class SoftwareSerializer(PrimaryModelSerializer):
@@ -102,3 +106,36 @@ class AdvisoryMatchSerializer(PrimaryModelSerializer):
             'last_updated',
         )
         brief_fields = ('id', 'url', 'display', 'status', 'priority', 'description')
+
+
+class TodoSerializer(PrimaryModelSerializer):
+    site = SiteSerializer(nested=True, required=False, allow_null=True)
+    device = DeviceSerializer(nested=True, required=False, allow_null=True)
+    virtual_machine = VirtualMachineSerializer(nested=True, required=False, allow_null=True)
+    advisory = AdvisorySerializer(nested=True, required=False, allow_null=True)
+    status = ChoiceField(choices=TodoStatusChoices, required=False)
+    priority = ChoiceField(choices=TodoPriorityChoices, required=False)
+    kind = ChoiceField(choices=TodoKindChoices, required=False)
+
+    class Meta:
+        model = Todo
+        fields = (
+            'id', 'url', 'display_url', 'display', 'channel', 'key', 'site', 'site_slug', 'kind', 'source', 'title',
+            'summary', 'priority', 'status', 'host', 'device', 'virtual_machine', 'advisory', 'link', 'action',
+            'log_url', 'first_seen', 'last_seen', 'closed', 'occurrences', 'description', 'owner', 'comments',
+            'tags', 'custom_fields', 'created', 'last_updated',
+        )
+        brief_fields = ('id', 'url', 'display', 'title', 'priority', 'status', 'description')
+
+
+class ExpectedRunSerializer(PrimaryModelSerializer):
+    site = SiteSerializer(nested=True, required=False, allow_null=True)
+
+    class Meta:
+        model = ExpectedRun
+        fields = (
+            'id', 'url', 'display_url', 'display', 'site', 'site_slug', 'unit', 'every', 'enabled', 'learned',
+            'host', 'last_run', 'last_result', 'last_success', 'description', 'owner', 'comments', 'tags',
+            'custom_fields', 'created', 'last_updated',
+        )
+        brief_fields = ('id', 'url', 'display', 'unit', 'site_slug', 'every', 'description')

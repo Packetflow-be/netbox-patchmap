@@ -15,9 +15,9 @@ from utilities.views import ContentTypePermissionRequiredMixin, ViewTab, registe
 from virtualization.models import VirtualMachine
 
 from . import filtersets, forms, tables
-from .choices import InstallationStatusChoices, MatchStatusChoices
+from .choices import InstallationStatusChoices, MatchStatusChoices, TodoStatusChoices
 from .filtersets import stale_q
-from .models import Advisory, AdvisoryMatch, Installation, Software
+from .models import Advisory, AdvisoryMatch, ExpectedRun, Installation, Software, Todo
 from .stack import dependency_rows, host_rows
 from .versions import version_key
 
@@ -299,7 +299,16 @@ def overview_context(user):
     cutoff = timezone.now() - datetime.timedelta(days=7)
     open_matches = AdvisoryMatch.objects.restrict(user, 'view').filter(
         status__in=MatchStatusChoices.OPEN, installation__status=InstallationStatusChoices.ACTIVE)
+    from .todos import data_as_of
+    as_of, data_sources = data_as_of()
+    todos = Todo.objects.restrict(user, 'view').filter(status=TodoStatusChoices.OPEN)
     return {
+        'data_as_of': as_of,
+        'data_sources': data_sources,
+        'data_stale': bool(as_of and (timezone.now() - as_of).days >= get_plugin_config(
+            'netbox_patchmap', 'advisory_max_age_days')),
+        'todo_count': todos.count(),
+        'todo_urgent': todos.filter(priority__in=('p1', 'p2')).count(),
         'p1_count': open_matches.filter(priority='p1').count(),
         'p2_count': open_matches.filter(priority='p2').count(),
         'open_count': open_matches.count(),
@@ -462,3 +471,151 @@ class AdvisoryMatchBulkDeleteView(generic.BulkDeleteView):
     queryset = match_queryset()
     filterset = filtersets.AdvisoryMatchFilterSet
     table = tables.AdvisoryMatchTable
+
+
+#
+# To-dos
+#
+
+class TodoPanel(panels.ObjectAttributesPanel):
+    title = attrs.TextAttr('title')
+    status = attrs.ChoiceAttr('status')
+    priority = attrs.ChoiceAttr('priority')
+    kind = attrs.ChoiceAttr('kind')
+    channel = attrs.TextAttr('channel')
+    key = attrs.TextAttr('key', style='font-monospace', copy_button=True)
+    site = attrs.RelatedObjectAttr('site', linkify=True)
+    device = attrs.RelatedObjectAttr('device', linkify=True)
+    virtual_machine = attrs.RelatedObjectAttr('virtual_machine', linkify=True, label=_('Virtual machine'))
+    host = attrs.TextAttr('host', label=_('Host (as reported)'))
+    advisory = attrs.RelatedObjectAttr('advisory', linkify=True)
+
+
+class TodoRecordPanel(panels.ObjectAttributesPanel):
+    title = _('Record')
+    source = attrs.TextAttr('source')
+    first_seen = attrs.DateTimeAttr('first_seen', spec='minutes', label=_('First seen'))
+    last_seen = attrs.DateTimeAttr('last_seen', spec='minutes', label=_('Last seen'))
+    closed = attrs.DateTimeAttr('closed', spec='minutes')
+    occurrences = attrs.TextAttr('occurrences', label=_('Reports'))
+    announced = attrs.DateTimeAttr('announced', spec='minutes', label=_('Announced'))
+
+
+class TodoDetailPanel(panels.Panel):
+    """What to do, the summary, the links (log kept by feedhub)."""
+    template_name = 'netbox_patchmap/inc/todo_detail.html'
+    title = _('Details')
+
+
+@register_model_view(Todo, 'list', path='', detail=False)
+class TodoListView(generic.ObjectListView):
+    queryset = Todo.objects.select_related('site', 'device', 'virtual_machine', 'advisory')
+    filterset = filtersets.TodoFilterSet
+    filterset_form = forms.TodoFilterForm
+    table = tables.TodoTable
+
+
+@register_model_view(Todo)
+class TodoView(generic.ObjectView):
+    queryset = Todo.objects.select_related('site', 'device', 'virtual_machine', 'advisory')
+    template_name = 'generic/object.html'
+    layout = layout.SimpleLayout(
+        left_panels=[TodoPanel(), TodoRecordPanel(), TagsPanel()],
+        right_panels=[TodoDetailPanel(), CustomFieldsPanel(), panels.CommentsPanel()],
+    )
+
+
+@register_model_view(Todo, 'add', detail=False)
+@register_model_view(Todo, 'edit')
+class TodoEditView(generic.ObjectEditView):
+    queryset = Todo.objects.all()
+    form = forms.TodoForm
+
+
+@register_model_view(Todo, 'delete')
+class TodoDeleteView(generic.ObjectDeleteView):
+    queryset = Todo.objects.all()
+
+
+@register_model_view(Todo, 'bulk_edit', path='edit', detail=False)
+class TodoBulkEditView(generic.BulkEditView):
+    queryset = Todo.objects.select_related('site', 'device', 'virtual_machine', 'advisory')
+    filterset = filtersets.TodoFilterSet
+    table = tables.TodoTable
+    form = forms.TodoBulkEditForm
+
+
+@register_model_view(Todo, 'bulk_delete', path='delete', detail=False)
+class TodoBulkDeleteView(generic.BulkDeleteView):
+    queryset = Todo.objects.all()
+    filterset = filtersets.TodoFilterSet
+    table = tables.TodoTable
+
+
+#
+# Expected runs
+#
+
+class ExpectedRunPanel(panels.ObjectAttributesPanel):
+    unit = attrs.TextAttr('unit', style='font-monospace', copy_button=True)
+    site = attrs.RelatedObjectAttr('site', linkify=True)
+    site_slug = attrs.TextAttr('site_slug', label=_('Site (as reported)'))
+    every = attrs.TextAttr('every', label=_('Every (minutes)'))
+    enabled = attrs.BooleanAttr('enabled')
+    learned = attrs.BooleanAttr('learned')
+    host = attrs.TextAttr('host')
+    last_run = attrs.DateTimeAttr('last_run', spec='minutes', label=_('Last run'))
+    last_result = attrs.TextAttr('last_result', label=_('Last result'))
+    last_success = attrs.DateTimeAttr('last_success', spec='minutes', label=_('Last success'))
+    description = attrs.TextAttr('description')
+
+
+@register_model_view(ExpectedRun, 'list', path='', detail=False)
+class ExpectedRunListView(generic.ObjectListView):
+    queryset = ExpectedRun.objects.select_related('site')
+    filterset = filtersets.ExpectedRunFilterSet
+    filterset_form = forms.ExpectedRunFilterForm
+    table = tables.ExpectedRunTable
+
+
+@register_model_view(ExpectedRun)
+class ExpectedRunView(generic.ObjectView):
+    queryset = ExpectedRun.objects.select_related('site')
+    template_name = 'generic/object.html'
+    layout = layout.SimpleLayout(
+        left_panels=[ExpectedRunPanel(), TagsPanel()],
+        right_panels=[CustomFieldsPanel(), panels.CommentsPanel()],
+    )
+
+
+@register_model_view(ExpectedRun, 'add', detail=False)
+@register_model_view(ExpectedRun, 'edit')
+class ExpectedRunEditView(generic.ObjectEditView):
+    queryset = ExpectedRun.objects.all()
+    form = forms.ExpectedRunForm
+
+
+@register_model_view(ExpectedRun, 'delete')
+class ExpectedRunDeleteView(generic.ObjectDeleteView):
+    queryset = ExpectedRun.objects.all()
+
+
+@register_model_view(ExpectedRun, 'bulk_import', path='import', detail=False)
+class ExpectedRunBulkImportView(generic.BulkImportView):
+    queryset = ExpectedRun.objects.all()
+    model_form = forms.ExpectedRunImportForm
+
+
+@register_model_view(ExpectedRun, 'bulk_edit', path='edit', detail=False)
+class ExpectedRunBulkEditView(generic.BulkEditView):
+    queryset = ExpectedRun.objects.select_related('site')
+    filterset = filtersets.ExpectedRunFilterSet
+    table = tables.ExpectedRunTable
+    form = forms.ExpectedRunBulkEditForm
+
+
+@register_model_view(ExpectedRun, 'bulk_delete', path='delete', detail=False)
+class ExpectedRunBulkDeleteView(generic.BulkDeleteView):
+    queryset = ExpectedRun.objects.all()
+    filterset = filtersets.ExpectedRunFilterSet
+    table = tables.ExpectedRunTable
