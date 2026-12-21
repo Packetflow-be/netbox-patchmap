@@ -11,6 +11,15 @@ patching can be planned from it.
 | `Software` | a product: PostgreSQL, NetBox, FortiOS | vendor (`dcim.Manufacturer`), kind, `purl`, `cpe`, `eol_product` (endoflife.date), `advisory_match` (regex on product names in security advisories) |
 | `Installation` | one software on one host at a version | device **or** virtual machine (a Pi, a firewall, a VM); `instance` tells two of the same apart; `depends_on` (other installations, any host); `services` (`ipam.Service`, its ports); `source` manual/ansible/api; `last_seen` |
 
+| `Advisory`, `AdvisoryMatch` | an advisory; its verdict per installation | see the README |
+| `Todo` | something a person has to do | one per channel + site + key; device or VM when known; from feedhub events, advisory matches or by hand |
+| `ExpectedRun` | a unit that reports every so often | learned from runs that say `every`, or made by hand; a quiet one opens a to-do |
+
+**feedhub and NetBox** (0.5.0): feedhub fetches and keeps (advisory data as published; automation reports as
+received), NetBox judges and shows (matches, to-dos). NetBox pulls from feedhub, never the other way; feedhub holds
+no NetBox token. The same plugin works on an air-gapped site against a feedhub fed by bundles. To-do updates by the
+job don't write change records (system jobs run without a request); a person's edits do.
+
 Versions are strings on the installation (no version objects): automation reports what it finds, and version
 spread is computed (`versions.version_key` sorts 4.7.10 after 4.7.9 and ignores Debian epochs/revisions).
 

@@ -1,0 +1,16 @@
+{% load i18n %}
+{% if denied %}
+  <p class="text-muted p-2"><i class="mdi mdi-lock-outline"></i> {% trans "No permission to view to-dos." %}</p>
+{% else %}
+  <a href="{% url 'plugins:netbox_patchmap:todo_list' %}?status=open" class="list-group-item list-group-item-action px-1 py-2 d-block">
+    <i class="mdi mdi-clipboard-check-outline"></i> {% trans "Open" %}:
+    {% for p, n in counts %}{% if n %}<span class="badge text-bg-{% if p == 'p1' %}red{% elif p == 'p2' %}orange{% elif p == 'p3' %}yellow{% else %}gray{% endif %}">{{ n }} {{ p|upper }}</span> {% endif %}{% endfor %}
+    <span class="badge text-bg-secondary">{{ total }}</span>
+  </a>
+  {% if todos %}
+    <div class="list-group list-group-flush">{% include 'netbox_patchmap/inc/todo_rows.html' with show_target=True %}</div>
+  {% else %}
+    <p class="text-muted p-2">{% trans "Nothing to do." %}</p>
+  {% endif %}
+  {% if data_as_of %}<div class="small p-1 {% if data_stale %}text-orange{% else %}text-secondary{% endif %}">{% trans "Advisory data as of" %} {{ data_as_of|date:"Y-m-d H:i" }}</div>{% endif %}
+{% endif %}

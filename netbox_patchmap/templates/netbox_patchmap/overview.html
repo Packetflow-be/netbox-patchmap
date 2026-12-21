@@ -4,6 +4,19 @@
 {% block title %}{% trans "Software stack" %}{% endblock %}
 
 {% block content %}
+  {% if data_as_of or todo_count %}
+    <div class="alert {% if data_stale %}alert-warning{% else %}alert-secondary{% endif %} py-2 mb-3">
+      {% if data_as_of %}
+        <i class="mdi mdi-database-clock-outline"></i>
+        {% trans "Advisory data as of" %} <strong>{{ data_as_of|date:"Y-m-d H:i" }}</strong>
+        <span class="text-secondary small">({% for name, when in data_sources.items %}{{ name }} {{ when }}{% if not forloop.last %}, {% endif %}{% endfor %})</span>
+      {% endif %}
+      {% if todo_count %}
+        <a class="ms-3" href="{% url 'plugins:netbox_patchmap:todo_list' %}?status=open"><i class="mdi mdi-clipboard-check-outline"></i>
+          {{ todo_count }} {% trans "open to-dos" %}{% if todo_urgent %} ({{ todo_urgent }} P1/P2){% endif %}</a>
+      {% endif %}
+    </div>
+  {% endif %}
   <div class="row mb-3">
     <div class="col-sm-6 col-lg-4">
       <div class="card"><div class="card-body">

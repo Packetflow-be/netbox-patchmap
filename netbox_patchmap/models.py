@@ -19,10 +19,13 @@ from .choices import (
     PriorityChoices,
     SeverityChoices,
     SoftwareKindChoices,
+    TodoKindChoices,
+    TodoPriorityChoices,
+    TodoStatusChoices,
 )
 from .versions import version_key
 
-__all__ = ('Advisory', 'AdvisoryMatch', 'Installation', 'Software')
+__all__ = ('Advisory', 'AdvisoryMatch', 'ExpectedRun', 'HubState', 'Installation', 'Software', 'Todo')
 
 
 class Software(PrimaryModel):
@@ -302,3 +305,154 @@ class AdvisoryMatch(PrimaryModel):
 
     def get_priority_color(self):
         return PriorityChoices.colors.get(self.priority)
+
+
+class Todo(PrimaryModel):
+    """
+    Something a person has to do: a failed run, a missed run, a reported problem (reboot pending, unreachable host),
+    an open advisory. One per problem (channel + site + key): reports of the same problem update it, the next good
+    report closes it.
+    """
+    channel = models.CharField(verbose_name=_('channel'), max_length=40,
+                               help_text=_('What it is about: runs, patching, advisories, …'))
+    key = models.CharField(verbose_name=_('key'), max_length=200,
+                           help_text=_('The problem, as its source names it (e.g. pack00bel-nbx01/reboot)'))
+    site_slug = models.CharField(verbose_name=_('site (as reported)'), max_length=100, blank=True)
+    site = models.ForeignKey(to='dcim.Site', on_delete=models.SET_NULL, related_name='patchmap_todos',
+                             verbose_name=_('site'), blank=True, null=True)
+    kind = models.CharField(verbose_name=_('kind'), max_length=30, choices=TodoKindChoices,
+                            default=TodoKindChoices.ITEM)
+    source = models.CharField(verbose_name=_('source'), max_length=100, blank=True,
+                              help_text=_('Who reported it (feedhub token or sync source)'))
+    title = models.CharField(verbose_name=_('title'), max_length=300)
+    summary = models.TextField(verbose_name=_('summary'), blank=True)
+    priority = models.CharField(verbose_name=_('priority'), max_length=10, choices=TodoPriorityChoices,
+                                default=TodoPriorityChoices.P3)
+    status = models.CharField(verbose_name=_('status'), max_length=10, choices=TodoStatusChoices,
+                              default=TodoStatusChoices.OPEN)
+    host = models.CharField(verbose_name=_('host (as reported)'), max_length=100, blank=True)
+    device = models.ForeignKey(to='dcim.Device', on_delete=models.SET_NULL, related_name='patchmap_todos',
+                               verbose_name=_('device'), blank=True, null=True)
+    virtual_machine = models.ForeignKey(to='virtualization.VirtualMachine', on_delete=models.SET_NULL,
+                                        related_name='patchmap_todos', verbose_name=_('virtual machine'),
+                                        blank=True, null=True)
+    advisory = models.ForeignKey(to=Advisory, on_delete=models.SET_NULL, related_name='todos',
+                                 verbose_name=_('advisory'), blank=True, null=True)
+    link = models.URLField(verbose_name=_('link'), max_length=1000, blank=True)
+    action = models.TextField(verbose_name=_('to do'), blank=True, help_text=_('What to do, e.g. a command'))
+    log_url = models.URLField(verbose_name=_('log'), max_length=500, blank=True,
+                              help_text=_('The whole output, kept by feedhub'))
+    first_seen = models.DateTimeField(verbose_name=_('first seen'), default=timezone.now)
+    last_seen = models.DateTimeField(verbose_name=_('last seen'), default=timezone.now)
+    closed = models.DateTimeField(verbose_name=_('closed'), blank=True, null=True)
+    occurrences = models.PositiveIntegerField(verbose_name=_('reports'), default=1)
+    announced = models.DateTimeField(verbose_name=_('announced'), blank=True, null=True,
+                                     help_text=_('When a notification said it opened'))
+    announced_closed = models.DateTimeField(verbose_name=_('announced closed'), blank=True, null=True)
+
+    clone_fields = ('channel', 'site', 'priority')
+
+    class Meta:
+        ordering = ('status', 'priority', '-last_seen')
+        verbose_name = _('to-do')
+        verbose_name_plural = _('to-dos')
+        constraints = (
+            models.UniqueConstraint(fields=('channel', 'site_slug', 'key'), name='netbox_patchmap_todo_unique',
+                                    violation_error_message=_('This channel already has this key for the site.')),
+        )
+        indexes = (models.Index(fields=('status', 'priority'), name='netbox_patchmap_todo_open'),)
+
+    def __str__(self):
+        return self.title
+
+    def save(self, *args, **kwargs):
+        # Closed when done (by a person or a source), not closed when open
+        if self.status == TodoStatusChoices.DONE and self.closed is None:
+            self.closed = timezone.now()
+        elif self.status == TodoStatusChoices.OPEN:
+            self.closed = None
+        super().save(*args, **kwargs)
+
+    @property
+    def target(self):
+        return self.device or self.virtual_machine
+
+    @property
+    def is_open(self):
+        return self.status == TodoStatusChoices.OPEN
+
+    def get_status_color(self):
+        return TodoStatusChoices.colors.get(self.status)
+
+    def get_priority_color(self):
+        return TodoPriorityChoices.colors.get(self.priority)
+
+    def get_kind_color(self):
+        return TodoKindChoices.colors.get(self.kind)
+
+
+class ExpectedRun(PrimaryModel):
+    """A unit (timer, cron job, playbook) that reports every so often: a to-do opens when it goes quiet."""
+    site_slug = models.CharField(verbose_name=_('site (as reported)'), max_length=100, blank=True)
+    site = models.ForeignKey(to='dcim.Site', on_delete=models.SET_NULL, related_name='patchmap_expected_runs',
+                             verbose_name=_('site'), blank=True, null=True)
+    unit = models.CharField(verbose_name=_('unit'), max_length=200,
+                            help_text=_('As it reports itself, e.g. patch-site-pack.service or ansible/site.yml'))
+    every = models.PositiveIntegerField(verbose_name=_('every (minutes)'),
+                                        help_text=_('Missed after 1.5 times this (at least 15 minutes more)'))
+    enabled = models.BooleanField(verbose_name=_('enabled'), default=True)
+    learned = models.BooleanField(verbose_name=_('learned'), default=False,
+                                  help_text=_('Created because a run said how often it runs'))
+    host = models.CharField(verbose_name=_('host'), max_length=100, blank=True)
+    last_run = models.DateTimeField(verbose_name=_('last run'), blank=True, null=True)
+    last_result = models.CharField(verbose_name=_('last result'), max_length=40, blank=True)
+    last_success = models.DateTimeField(verbose_name=_('last success'), blank=True, null=True)
+
+    class Meta:
+        ordering = ('site_slug', 'unit')
+        verbose_name = _('expected run')
+        verbose_name_plural = _('expected runs')
+        constraints = (
+            models.UniqueConstraint(fields=('site_slug', 'unit'), name='netbox_patchmap_expectedrun_unique',
+                                    violation_error_message=_('This unit is already expected at this site.')),
+        )
+
+    def __str__(self):
+        return f'{self.unit} ({self.site_slug})' if self.site_slug else self.unit
+
+    @property
+    def grace(self):
+        """Seconds without a report before it counts as missed."""
+        return max(self.every * 60 * 1.5, self.every * 60 + 900)
+
+    @property
+    def is_overdue(self):
+        return bool(self.enabled and self.last_run
+                    and (timezone.now() - self.last_run).total_seconds() > self.grace)
+
+    def get_result_color(self):
+        if not self.last_result:
+            return 'gray'
+        return 'green' if self.last_result == 'success' else 'red'
+
+
+class HubState(models.Model):
+    """Small state of the to-do job: the events cursor, when advisory data was read, the digest day."""
+    name = models.CharField(max_length=100, unique=True)
+    value = models.JSONField(default=dict, blank=True)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = _('hub state')
+
+    def __str__(self):
+        return self.name
+
+    @classmethod
+    def get(cls, name):
+        obj = cls.objects.filter(name=name).first()
+        return dict(obj.value) if obj else {}
+
+    @classmethod
+    def put(cls, name, value):
+        cls.objects.update_or_create(name=name, defaults={'value': value})

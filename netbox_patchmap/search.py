@@ -1,6 +1,6 @@
 from netbox.search import SearchIndex
 
-from .models import Advisory, Installation, Software
+from .models import Advisory, Installation, Software, Todo
 
 
 class SoftwareIndex(SearchIndex):
@@ -37,4 +37,15 @@ class AdvisoryIndex(SearchIndex):
     display_attrs = ('severity', 'published', 'title')
 
 
-indexes = (SoftwareIndex, InstallationIndex, AdvisoryIndex)
+class TodoIndex(SearchIndex):
+    model = Todo
+    fields = (
+        ('title', 100),
+        ('key', 200),
+        ('host', 300),
+        ('summary', 5000),
+    )
+    display_attrs = ('status', 'priority', 'site', 'host')
+
+
+indexes = (SoftwareIndex, InstallationIndex, AdvisoryIndex, TodoIndex)

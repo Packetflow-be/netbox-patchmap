@@ -5,7 +5,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
-from dcim.models import Device, Manufacturer, Platform
+from dcim.models import Device, Manufacturer, Platform, Site
 from netbox.filtersets import PrimaryModelFilterSet
 from netbox.plugins import get_plugin_config
 from virtualization.models import VirtualMachine
@@ -18,10 +18,14 @@ from .choices import (
     PriorityChoices,
     SeverityChoices,
     SoftwareKindChoices,
+    TodoKindChoices,
+    TodoPriorityChoices,
+    TodoStatusChoices,
 )
-from .models import Advisory, AdvisoryMatch, Installation, Software
+from .models import Advisory, AdvisoryMatch, ExpectedRun, Installation, Software, Todo
 
-__all__ = ('AdvisoryFilterSet', 'AdvisoryMatchFilterSet', 'InstallationFilterSet', 'SoftwareFilterSet', 'stale_q')
+__all__ = ('AdvisoryFilterSet', 'AdvisoryMatchFilterSet', 'ExpectedRunFilterSet', 'InstallationFilterSet',
+           'SoftwareFilterSet', 'TodoFilterSet', 'stale_q')
 
 
 def stale_q():
@@ -178,3 +182,57 @@ class AdvisoryMatchFilterSet(PrimaryModelFilterSet):
             return queryset
         q = Q(status__in=MatchStatusChoices.OPEN)
         return queryset.filter(q) if value else queryset.exclude(q)
+
+
+class TodoFilterSet(PrimaryModelFilterSet):
+    status = django_filters.MultipleChoiceFilter(choices=TodoStatusChoices, distinct=False)
+    priority = django_filters.MultipleChoiceFilter(choices=TodoPriorityChoices, distinct=False)
+    kind = django_filters.MultipleChoiceFilter(choices=TodoKindChoices, distinct=False)
+    site_id = django_filters.ModelMultipleChoiceFilter(queryset=Site.objects.all(), distinct=False,
+                                                       label=_('Site (ID)'))
+    site = django_filters.ModelMultipleChoiceFilter(field_name='site__slug', queryset=Site.objects.all(),
+                                                    to_field_name='slug', distinct=False, label=_('Site (slug)'))
+    device_id = django_filters.ModelMultipleChoiceFilter(queryset=Device.objects.all(), distinct=False,
+                                                         label=_('Device (ID)'))
+    virtual_machine_id = django_filters.ModelMultipleChoiceFilter(queryset=VirtualMachine.objects.all(),
+                                                                  distinct=False, label=_('Virtual machine (ID)'))
+    advisory_id = django_filters.ModelMultipleChoiceFilter(queryset=Advisory.objects.all(), distinct=False,
+                                                           label=_('Advisory (ID)'))
+    open = django_filters.BooleanFilter(method='filter_open', label=_('Open'))
+
+    class Meta:
+        model = Todo
+        fields = ('id', 'channel', 'key', 'site_slug', 'source', 'host', 'title', 'first_seen', 'last_seen', 'closed')
+
+    def search(self, queryset, name, value):
+        if not value.strip():
+            return queryset
+        return queryset.filter(Q(title__icontains=value) | Q(key__icontains=value) | Q(host__icontains=value)
+                               | Q(summary__icontains=value))
+
+    def filter_open(self, queryset, name, value):
+        if value is None:
+            return queryset
+        q = Q(status=TodoStatusChoices.OPEN)
+        return queryset.filter(q) if value else queryset.exclude(q)
+
+
+class ExpectedRunFilterSet(PrimaryModelFilterSet):
+    site_id = django_filters.ModelMultipleChoiceFilter(queryset=Site.objects.all(), distinct=False,
+                                                       label=_('Site (ID)'))
+    overdue = django_filters.BooleanFilter(method='filter_overdue', label=_('Overdue'))
+
+    class Meta:
+        model = ExpectedRun
+        fields = ('id', 'site_slug', 'unit', 'every', 'enabled', 'learned', 'host', 'last_result')
+
+    def search(self, queryset, name, value):
+        if not value.strip():
+            return queryset
+        return queryset.filter(Q(unit__icontains=value) | Q(host__icontains=value) | Q(site_slug__icontains=value))
+
+    def filter_overdue(self, queryset, name, value):
+        if value is None:
+            return queryset
+        ids = [e.pk for e in queryset if e.is_overdue]
+        return queryset.filter(pk__in=ids) if value else queryset.exclude(pk__in=ids)

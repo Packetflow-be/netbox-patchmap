@@ -3,8 +3,15 @@ from django.db.models import Count
 from netbox.api.viewsets import NetBoxModelViewSet
 
 from .. import filtersets
-from ..models import Advisory, AdvisoryMatch, Installation, Software
-from .serializers import AdvisoryMatchSerializer, AdvisorySerializer, InstallationSerializer, SoftwareSerializer
+from ..models import Advisory, AdvisoryMatch, ExpectedRun, Installation, Software, Todo
+from .serializers import (
+    AdvisoryMatchSerializer,
+    AdvisorySerializer,
+    ExpectedRunSerializer,
+    InstallationSerializer,
+    SoftwareSerializer,
+    TodoSerializer,
+)
 
 
 class SoftwareViewSet(NetBoxModelViewSet):
@@ -33,3 +40,15 @@ class AdvisoryMatchViewSet(NetBoxModelViewSet):
     ).prefetch_related('tags')
     serializer_class = AdvisoryMatchSerializer
     filterset_class = filtersets.AdvisoryMatchFilterSet
+
+
+class TodoViewSet(NetBoxModelViewSet):
+    queryset = Todo.objects.select_related('site', 'device', 'virtual_machine', 'advisory').prefetch_related('tags')
+    serializer_class = TodoSerializer
+    filterset_class = filtersets.TodoFilterSet
+
+
+class ExpectedRunViewSet(NetBoxModelViewSet):
+    queryset = ExpectedRun.objects.select_related('site').prefetch_related('tags')
+    serializer_class = ExpectedRunSerializer
+    filterset_class = filtersets.ExpectedRunFilterSet

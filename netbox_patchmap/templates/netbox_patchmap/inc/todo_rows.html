@@ -1,0 +1,10 @@
+{% load i18n %}
+{% for todo in todos %}
+  <a href="{{ todo.get_absolute_url }}" class="list-group-item list-group-item-action px-2 py-2">
+    <div class="d-flex w-100 justify-content-between align-items-start">
+      <span>{% badge todo.get_priority_display bg_color=todo.get_priority_color %} {{ todo.title|truncatechars:110 }}</span>
+      <span class="text-secondary small text-nowrap ms-2">{{ todo.last_seen|timesince }}</span>
+    </div>
+    {% if show_target and todo.target %}<div class="small text-secondary">{{ todo.target }}</div>{% elif show_target and todo.host %}<div class="small text-secondary">{{ todo.host }}</div>{% endif %}
+  </a>
+{% endfor %}

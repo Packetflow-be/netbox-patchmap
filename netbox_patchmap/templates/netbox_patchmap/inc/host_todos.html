@@ -1,0 +1,7 @@
+{% load i18n %}
+<div class="card">
+  <h2 class="card-header">{% trans "Open to-dos" %}
+    <a href="{% url 'plugins:netbox_patchmap:todo_list' %}?status=open&{{ field }}={{ object.pk }}" class="badge text-bg-secondary float-end">{{ count }}</a>
+  </h2>
+  <div class="list-group list-group-flush">{% include 'netbox_patchmap/inc/todo_rows.html' with show_target=False %}</div>
+</div>

@@ -34,6 +34,18 @@ menu = PluginMenu(
                 permissions=['netbox_patchmap.view_software'], buttons=_buttons('software'),
             ),
         )),
+        (_('To-dos'), (
+            PluginMenuItem(
+                link='plugins:netbox_patchmap:todo_list', link_text=_('To-dos'),
+                permissions=['netbox_patchmap.view_todo'],
+                buttons=(PluginMenuButton(link='plugins:netbox_patchmap:todo_add', title=_('Add'),
+                                          icon_class='mdi mdi-plus-thick', permissions=['netbox_patchmap.add_todo']),),
+            ),
+            PluginMenuItem(
+                link='plugins:netbox_patchmap:expectedrun_list', link_text=_('Expected runs'),
+                permissions=['netbox_patchmap.view_expectedrun'], buttons=_buttons('expectedrun'),
+            ),
+        )),
         (_('Advisories'), (
             PluginMenuItem(
                 link='plugins:netbox_patchmap:advisorymatch_list', link_text=_('Open on installations'),
