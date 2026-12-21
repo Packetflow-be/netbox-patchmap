@@ -54,11 +54,13 @@ class InstallationSourceChoices(ChoiceSet):
 class AdvisorySourceChoices(ChoiceSet):
     WID = 'wid'
     GITHUB = 'github'
+    FEED = 'feed'
     MANUAL = 'manual'
 
     CHOICES = (
         (WID, _('CERT-Bund WID'), 'blue'),
         (GITHUB, _('GitHub'), 'gray'),
+        (FEED, _('Feed'), 'orange'),
         (MANUAL, _('Manual'), 'purple'),
     )
 

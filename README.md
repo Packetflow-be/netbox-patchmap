@@ -10,7 +10,7 @@ A patch map for NetBox: what runs where, the software on each device and virtual
 | **Software** (list, detail) | products: vendor, kind, package URL, CPE, endoflife.date id, advisory regex; versions in use; where it runs |
 | **Installations** (list, detail) | one software on one host: version, instance, status, depends on / required by (trees), services (ports), source, last seen |
 | Dashboard widget **Software stack** | versions in use per software, spread and stale first; open advisories (P1/P2) |
-| **Advisories** (list, detail) and **Open on installations** | security advisories for the software in use (CERT-Bund WID CSAF, GitHub advisories), judged per installation: *affected* / *check* / *fixed* / *not affected*, priority P1 (a CVE CISA lists as exploited for that product) / P2 (critical, CVSS ≥ 9, EPSS ≥ 0.1) / P3; a status a person sets is kept |
+| **Advisories** (list, detail) and **Open on installations** | security advisories for the software in use (CERT-Bund WID CSAF, GitHub advisories, vendor RSS/Atom feeds), judged per installation: *affected* / *check* / *fixed* / *not affected*, priority P1 (a CVE CISA lists as exploited for that product) / P2 (critical, CVSS ≥ 9, EPSS ≥ 0.1) / P3; a status a person sets is kept |
 
 Installations are meant to be reported by automation (source `ansible` or `api`, `last_seen` set on every run);
 manual ones never go stale. REST API under `/api/plugins/patchmap/` (`software/`, `installations/`), filterable by
@@ -24,7 +24,13 @@ Packages from the distribution's own archive (Ubuntu, Debian; the collector reco
 judged on upstream version ranges, because distributions backport fixes: they get *Distribution package* (patched
 nightly, not counted as open). A known-exploited (P1) one asks the distribution whether this exact version is
 affected (Ubuntu's CVE API, Debian via OSV). Packages from vendor repositories are judged on their versions. NetBox needs outbound HTTPS to
-wid.cert-bund.de, cisa.gov, api.first.org, api.github.com, ubuntu.com and api.osv.dev.
+wid.cert-bund.de, cisa.gov, api.first.org, api.github.com, ubuntu.com and api.osv.dev, and to the feeds below.
+
+**Vendor feeds** (`feeds`): RSS or Atom bulletins. An item that links a CSAF document (Fortinet's PSIRT feed does) is
+judged on that document's products and version ranges; any other item that names software in use (its
+`advisory_match`, or its name as a whole word) is a match to *check*: a person reads the bulletin. `software`
+(slugs) limits what a feed can match, which keeps a vendor feed to that vendor's products. A match is never
+*fixed* when one of its version ranges could not be read.
 
 ## Install
 
@@ -38,6 +44,10 @@ PLUGINS_CONFIG = {'netbox_patchmap': {
     'stale_days': 2,           # days without a report before an automated record is stale
     'advisories_days': 90,     # the first advisory import looks this far back
     'github_advisories': True,
+    'feeds': [                 # RSS/Atom vendor bulletins (optional)
+        {'name': 'Fortinet PSIRT', 'url': 'https://filestore.fortinet.com/fortiguard/rss/ir.xml',
+         'software': ['fortios']},
+    ],
 }}
 ```
 

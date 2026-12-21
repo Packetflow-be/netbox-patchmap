@@ -1,3 +1,7 @@
+import datetime
+from unittest import mock
+
+from django.test import override_settings
 from django.urls import reverse
 
 from utilities.testing import APITestCase, TestCase, create_test_device, create_test_virtualmachine
@@ -280,3 +284,178 @@ class DistroRematchTest(TestCase):
         ssh = AdvisoryMatch.objects.get(installation=self.ssh)
         self.assertEqual((ssh.priority, ssh.status), ('p1', 'not_affected'))
         self.assertEqual(AdvisoryMatch.objects.get(installation=self.dns).status, 'distribution')
+
+
+class FeedEngineTest(TestCase):
+    def test_judge_intervals(self):
+        fortios = ['FortiOS/>=7.4.0|<=7.4.8', 'FortiOS/>=7.6.0|<=7.6.3']
+        self.assertEqual(adv.judge('7.4.9', fortios), 'fixed')
+        self.assertEqual(adv.judge('7.4.5', fortios), 'affected')
+        self.assertEqual(adv.judge('7.6.3', fortios), 'affected')
+        self.assertEqual(adv.judge('7.2.12', fortios), 'fixed')
+        self.assertEqual(adv.judge('7.4.5', fortios, distro_build=True), 'check')
+        self.assertEqual(adv.judge('2.1', ['vers:generic/>=1.0|<2.0']), 'fixed')
+        self.assertEqual(adv.judge('7.2.1', ['=7.2.1']), 'affected')
+        self.assertEqual(adv.judge('7.2.12', ['FortiWeb/7.2.12']), 'check')  # a bare version is no range
+        # GitHub's '>= 4.7.0, < 4.7.8' arrives split: a lone lower bound says nothing
+        self.assertEqual(adv.judge('4.7.9', ['>= 4.7.0', '< 4.7.8']), 'fixed')
+        self.assertEqual(adv.judge('4.7.7', ['>= 4.7.0', '< 4.7.8']), 'affected')
+        # Fortinet: a whole release line
+        self.assertEqual(adv.judge('7.4.9', ['FortiOS/ 7.4 all versions', 'FortiOS/>=7.6.0|<=7.6.3']), 'affected')
+        self.assertEqual(adv.judge('7.6.4', ['FortiOS/7.4 all versions', 'FortiOS/>=7.6.0|<=7.6.3']), 'fixed')
+        self.assertEqual(adv.judge('25.1.2', ['FortiX/25.1.a all versions']), 'affected')
+        # never 'fixed' when a range could not be read
+        self.assertEqual(adv.judge('7.4.9', ['FortiOS/7.4 most versions', 'FortiOS/>=7.6.0|<=7.6.3']), 'check')
+
+    def test_rss_and_atom(self):
+        items = adv.rss_items(FORTI_RSS)
+        self.assertEqual([i['id'] for i in items], ['https://psirt.test/FG-IR-26-900', 'https://psirt.test/FG-IR-26-901',
+                                                    'https://psirt.test/FG-IR-26-902'])
+        first = items[0]
+        self.assertEqual(first['csaf'], 'https://psirt.test/csaf_fg-ir-26-900.json')
+        self.assertEqual(first['text'], 'CVSSv3 Score: 9.8 A path traversal in FortiOS & FortiProxy.')
+        self.assertEqual(first['published'].isoformat(), '2026-12-09T00:00:00-07:00')
+        self.assertEqual(adv.advisory_id(first), 'FG-IR-26-900')
+        atom = adv.rss_items(NETBOX_ATOM)
+        self.assertEqual(atom[0]['title'], 'NetBox: stored XSS in custom links')
+        self.assertEqual(atom[0]['link'], 'https://news.test/netbox-xss')
+        self.assertEqual(atom[0]['updated'].isoformat(), '2026-12-15T08:00:00+00:00')
+        self.assertEqual(atom[0]['csaf'], '')
+
+    def test_text_facts_and_names(self):
+        facts = adv.text_facts('Severity: Moderate. CVE-2026-7701 and CVE-2026-7702 (CVSS v3.1 base score 8.1)')
+        self.assertEqual(facts, {'cves': ['CVE-2026-7701', 'CVE-2026-7702'], 'cvss': 8.1, 'severity': 'medium'})
+        self.assertTrue(adv.name_pattern('Proxmox VE').search('Proxmox VE 9.3 released'))
+        self.assertFalse(adv.name_pattern('NetBox').search('the netbox-topology-views plugin'))
+
+
+FORTI_RSS = b'''<?xml version="1.0"?>
+<rss version="2.0" xmlns:csaf="https://psirt.test/rss/ns/csaf"><channel><title>PSIRT</title>
+<item><title>Path traversal in GUI</title><link>https://psirt.test/FG-IR-26-900</link>
+<description>&lt;p&gt;&lt;strong&gt;CVSSv3 Score:&lt;/strong&gt; 9.8&lt;/p&gt;
+&lt;p&gt;A path traversal in FortiOS &amp;amp; FortiProxy.&lt;/p&gt;</description>
+<guid>https://psirt.test/FG-IR-26-900</guid><pubDate>Wed, 09 Dec 2026 00:00:00 -0700</pubDate>
+<csaf:link>https://psirt.test/csaf_fg-ir-26-900.json</csaf:link></item>
+<item><title>Heap overflow in sslvpnd</title><link>https://psirt.test/FG-IR-26-901</link>
+<description>FortiOS SSL-VPN</description><guid>https://psirt.test/FG-IR-26-901</guid>
+<pubDate>Thu, 10 Dec 2026 00:00:00 -0700</pubDate><csaf:link>https://psirt.test/csaf_fg-ir-26-901.json</csaf:link></item>
+<item><title>XSS in FortiWeb, and our NetBox is fine</title><link>https://psirt.test/FG-IR-26-902</link>
+<description>FortiWeb only</description><guid>https://psirt.test/FG-IR-26-902</guid>
+<pubDate>Thu, 10 Dec 2026 00:00:00 -0700</pubDate><csaf:link>https://psirt.test/csaf_fg-ir-26-902.json</csaf:link></item>
+</channel></rss>'''
+NETBOX_ATOM = b'''<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>News</title>
+<entry><id>tag:news.test,2026:1</id><title>NetBox: stored XSS in custom links</title>
+<link rel="alternate" href="https://news.test/netbox-xss"/><updated>2026-12-15T08:00:00Z</updated>
+<summary>&lt;p&gt;CVE-2026-7701, CVSS 8.1. Upgrade NetBox.&lt;/p&gt;</summary></entry>
+<entry><id>tag:news.test,2026:2</id><title>Unrelated news</title><link href="https://news.test/other"/>
+<updated>2026-12-15T09:00:00Z</updated><summary>Nothing for us</summary></entry>
+<entry><id>tag:news.test,2026:3</id><title>NetBox 3.0 end of life</title><link href="https://news.test/old"/>
+<updated>2020-01-01T00:00:00Z</updated><summary>long ago</summary></entry>
+</feed>'''
+
+
+def _csaf(ident, product, ranges, cve):
+    leaves = [{'category': 'product_version_range', 'name': f'{product}/{r}', 'product': {'product_id': f'P{n}'}}
+              for n, r in enumerate(ranges)]
+    return {'document': {'title': f'{ident} bulletin', 'tracking': {'id': ident, 'initial_release_date':
+                                                                    '2026-12-09T00:00:00', 'current_release_date':
+                                                                    '2026-12-18T00:00:00'}},
+            'product_tree': {'branches': [{'category': 'vendor', 'name': 'Fortinet PSIRT', 'branches': [
+                {'category': 'product_name', 'name': product, 'branches': leaves}]}]},
+            'vulnerabilities': [{'cve': cve,
+                                 'product_status': {'known_affected': [f'P{n}' for n in range(len(ranges))]}}]}
+
+
+CSAF = {
+    'https://psirt.test/csaf_fg-ir-26-900.json': _csaf('FG-IR-26-900', 'FortiOS',
+                                                         ['>=7.4.0|<=7.4.8', '>=7.6.0|<=7.6.3'], 'CVE-2026-900'),
+    'https://psirt.test/csaf_fg-ir-26-901.json': _csaf('FG-IR-26-901', 'FortiOS', ['>=7.4.0|<=7.4.9'], 'CVE-2026-901'),
+    'https://psirt.test/csaf_fg-ir-26-902.json': _csaf('FG-IR-26-902', 'FortiWeb', ['>=7.4.0|<=7.4.9'], 'CVE-2026-902'),
+}
+
+
+def feed_fetcher(url, **kwargs):
+    if url == 'https://psirt.test/rss.xml':
+        return FORTI_RSS
+    if url == 'https://news.test/atom.xml':
+        return NETBOX_ATOM
+    if url == 'https://broken.test/rss.xml':
+        raise OSError('timed out')
+    if url in CSAF:
+        return CSAF[url]
+    if 'bsi-wid' in url:
+        return {'feed': {'entry': []}}
+    if 'known_exploited' in url:
+        return {'vulnerabilities': [{'cveID': 'CVE-2026-901', 'vendorProject': 'Fortinet', 'product': 'FortiOS'}]}
+    if 'epss' in url:
+        return {'data': []}
+    raise AssertionError(f'unexpected fetch {url}')
+
+
+def _plugin_config(**extra):
+    from django.conf import settings
+    return {**settings.PLUGINS_CONFIG, 'netbox_patchmap': {**settings.PLUGINS_CONFIG['netbox_patchmap'],
+                                                            'github_advisories': False, **extra}}
+
+
+class FeedImportTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        fw = create_test_device('fw001')
+        vm = create_test_virtualmachine('nbx01')
+        fortios = Software.objects.create(name='FortiOS', slug='fortios', advisory_match=r'(?i)\bfortios\b')
+        netbox = Software.objects.create(name='NetBox', slug='netbox', advisory_match=r'(?i)^netbox( |$)')
+        cls.fw = Installation.objects.create(software=fortios, version='7.4.9', device=fw)
+        cls.nb = Installation.objects.create(software=netbox, version='4.7.7', virtual_machine=vm)
+
+    def run_feeds(self, feeds, fetch=feed_fetcher):
+        logs = []
+        with override_settings(PLUGINS_CONFIG=_plugin_config(feeds=feeds)):
+            result = run(fetcher=fetch, log=logs.append, days=30)
+        return result, logs
+
+    def test_csaf_items_are_judged_text_items_are_checked(self):
+        _, logs = self.run_feeds([
+            {'name': 'Fortinet PSIRT', 'url': 'https://psirt.test/rss.xml', 'software': ['fortios']},
+            {'name': 'News', 'url': 'https://news.test/atom.xml'},
+            {'name': 'Broken', 'url': 'https://broken.test/rss.xml'},
+        ])
+        self.assertIn('Broken: not read (OSError: timed out)', logs)
+        ids = set(Advisory.objects.values_list('identifier', flat=True))
+        # FG-IR-26-902 names FortiWeb only (the CSAF document decides, not the text); the old and the unrelated
+        # news are not imported
+        self.assertIn('fortinet-psirt:FG-IR-26-900', ids)
+        self.assertIn('fortinet-psirt:FG-IR-26-901', ids)
+        self.assertNotIn('fortinet-psirt:FG-IR-26-902', ids)
+        self.assertEqual(len(ids), 3)
+        fixed = AdvisoryMatch.objects.get(advisory__identifier='fortinet-psirt:FG-IR-26-900', installation=self.fw)
+        self.assertEqual(fixed.status, 'fixed')
+        hit = AdvisoryMatch.objects.get(advisory__identifier='fortinet-psirt:FG-IR-26-901', installation=self.fw)
+        self.assertEqual((hit.status, hit.priority, hit.known_exploited), ('affected', 'p1', True))
+        news = Advisory.objects.get(source='feed', title='NetBox: stored XSS in custom links')
+        self.assertEqual((news.cves, float(news.cvss)), (['CVE-2026-7701'], 8.1))
+        self.assertTrue(news.summary.startswith('News: CVE-2026-7701'))
+        m = AdvisoryMatch.objects.get(advisory=news, installation=self.nb)
+        self.assertEqual((m.status, m.priority), ('check', 'p3'))
+        self.assertFalse(AdvisoryMatch.objects.filter(advisory=news, installation=self.fw).exists())
+        a900 = Advisory.objects.get(identifier='fortinet-psirt:FG-IR-26-900')
+        self.assertEqual((a900.source, float(a900.cvss), a900.document_url),
+                         ('feed', 9.8, 'https://psirt.test/FG-IR-26-900'))
+
+    def test_software_limits_a_feed(self):
+        self.run_feeds([{'name': 'News', 'url': 'https://news.test/atom.xml', 'software': ['fortios']}])
+        self.assertFalse(Advisory.objects.exists())
+
+    def test_second_run_reads_no_old_csaf_again(self):
+        feeds = [{'name': 'Fortinet PSIRT', 'url': 'https://psirt.test/rss.xml'}]
+        self.run_feeds(feeds)
+        Advisory.objects.update(last_updated='2027-01-30T00:00:00Z')
+        seen = []
+
+        def counting(url, **kwargs):
+            seen.append(url)
+            return feed_fetcher(url, **kwargs)
+        with mock.patch('django.utils.timezone.now', return_value=datetime.datetime(2027, 1, 1, tzinfo=datetime.UTC)):
+            self.run_feeds(feeds, counting)
+        self.assertNotIn('https://psirt.test/csaf_fg-ir-26-900.json', seen)

@@ -5,10 +5,14 @@ is pkg:github/<owner>/<repo>), CISA KEV (known exploited) and FIRST EPSS (exploi
 
 Pure functions here; the database side is in importer.py.
 """
+import datetime
+import email.utils
 import gzip
+import html
 import json
 import re
 import urllib.request
+import xml.etree.ElementTree as ET  # noqa: S405 (feeds we configured; expat refuses external entities)
 
 __all__ = (
     'DISTRO_BUILD',
@@ -93,30 +97,159 @@ def _lt(a, b):
     return a + (0,) * (n - len(a)) < b + (0,) * (n - len(b))
 
 
-def judge(version, ranges, distro_build=False):
-    """affected / fixed / check for an installed version against '<X' / '<=X' ranges.
+def _ok(ours, op, b):
+    return {'<': lambda: _lt(ours, b), '<=': lambda: not _lt(b, ours), '>': lambda: _lt(b, ours),
+            '>=': lambda: not _lt(ours, b), '=': lambda: not _lt(ours, b) and not _lt(b, ours)}[op]()
 
-    Ranges of the installed major line decide; without one, a range above us (an older line still in use) means
-    affected, ranges all below us mean fixed. No version or no usable range: check. A distribution build is never
-    'affected' from upstream ranges (backports), only check or fixed.
+
+def parse_range(text):
+    """[(op, version tuple)] of one range: '<7.4.10', '<= 8.0.5', 'FortiOS/>=7.4.0|<=7.4.8' (CSAF vers-like),
+    'vers:generic/>=1.0|<2.0', 'FortiOS/7.4 all versions'; [] for a bare version or anything else."""
+    text = (text or '').strip()
+    if '/' in text:
+        text = text.rsplit('/', 1)[1].strip()
+    m = re.match(r'(?i)^(\d+(?:\.\d+)*)\S*\s+all\s+versions$', text)
+    if m:  # Fortinet: '7.4 all versions' = the whole 7.4 line
+        line = vtuple(m.group(1))
+        return [('>=', line), ('<', line[:-1] + (line[-1] + 1,))]
+    out = []
+    for part in re.split(r'[|,]', text):
+        m = re.match(r'\s*(>=|<=|>|<|=)\s*(\S.*?)\s*$', part)
+        if not m or vtuple(m.group(2)) is None:
+            return []
+        out.append((m.group(1), vtuple(m.group(2))))
+    return out
+
+
+def judge(version, ranges, distro_build=False):
+    """affected / fixed / check for an installed version against version ranges.
+
+    A range with a lower and an upper bound (or an exact version) is an interval: affected when the version is
+    inside. A single upper bound ('<X', '<=X'): ranges of the installed major line decide; without one, a range
+    above us (an older line still in use) means affected, ranges all below us mean fixed. A lone lower bound says
+    nothing and is ignored. No version or no usable range: check; not affected while some range could not be read:
+    check. A distribution build is never 'affected' from upstream ranges (backports), only check or fixed.
     """
     ours = vtuple(version) if version else None
-    bounds = []
-    for r in ranges:
-        m = re.match(r'\s*(<=?)\s*(.*)$', r or '')
-        if m and vtuple(m.group(2)):
-            bounds.append((m.group(1), vtuple(m.group(2))))
-    if ours is None or not bounds:
+    parsed = [c for c in (parse_range(r) for r in ranges) if c]
+    intervals = [c for c in parsed if (len(c) > 1 and any(op in ('>', '>=') for op, _ in c)
+                                       and any(op in ('<', '<=') for op, _ in c)) or any(op == '=' for op, _ in c)]
+    bounds = [c[0] for c in parsed if len(c) == 1 and c[0][0] in ('<', '<=')]
+    if ours is None or not (intervals or bounds):
         return 'check'
-
-    def hit(op, b):
-        return _lt(ours, b) or (op == '<=' and not _lt(b, ours))
-
-    same = [(op, b) for op, b in bounds if b[0] == ours[0]]
-    affected = any(hit(op, b) for op, b in (same or bounds))
+    affected = any(all(_ok(ours, op, b) for op, b in c) for c in intervals)
+    if bounds and not affected:
+        same = [(op, b) for op, b in bounds if b[0] == ours[0]]
+        affected = any(_ok(ours, op, b) for op, b in (same or bounds))
     if affected and distro_build:
         return 'check'
+    if not affected and any(r and r.strip() and not parse_range(r) for r in ranges):
+        return 'check'  # a range we could not read may be the one that names us: never 'fixed' on a guess
     return 'affected' if affected else 'fixed'
+
+
+#
+# RSS and Atom feeds (vendor bulletins)
+#
+
+ATOM = '{http://www.w3.org/2005/Atom}'
+CVE_RE = re.compile(r'\bCVE-\d{4}-\d{4,}\b')
+ADVISORY_ID = re.compile(r'\b(FG-IR-\d{2}-\d+|GHSA(?:-[0-9a-z]{4}){3}|USN-\d+-\d+|DSA-\d+-\d+|DLA-\d+-\d+'
+                         r'|PSA-\d{4}-\d+|RHSA-\d{4}:\d+|CVE-\d{4}-\d{4,})\b', re.IGNORECASE)
+CVSS_RE = re.compile(r'CVSS\s*(?:v?\d(?:\.\d)?)?\s*(?:base\s*)?(?:score)?\s*:?\s*(\d{1,2}\.\d)', re.IGNORECASE)
+SEVERITY_RE = re.compile(r'\b(?:severity\s*:?\s*(critical|high|medium|moderate|low)'
+                         r'|(critical|high|medium|moderate|low)[ -]severity)\b', re.IGNORECASE)
+_TAG = re.compile(r'<[^>]+>')
+
+
+def strip_html(text):
+    return re.sub(r'\s+', ' ', html.unescape(_TAG.sub(' ', text or ''))).strip()
+
+
+def _date(text):
+    """An aware datetime from RFC 822 (RSS) or ISO 8601 (Atom); None if neither."""
+    if not text:
+        return None
+    try:
+        return email.utils.parsedate_to_datetime(text.strip())
+    except (TypeError, ValueError):
+        pass
+    try:
+        d = datetime.datetime.fromisoformat(text.strip().replace('Z', '+00:00'))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=datetime.UTC)
+
+
+def _csaf_link(elem):
+    """A CSAF document linked from an item: a namespaced <csaf:link>, or an Atom link of type application/csaf+json
+    (or ending in .json with csaf in its name)."""
+    for c in elem:
+        if c.tag.startswith('{') and 'csaf' in c.tag.split('}')[0].lower() and c.tag.endswith('link') and c.text:
+            return c.text.strip()
+        href = c.get('href', '')
+        if c.tag == f'{ATOM}link' and (c.get('type') == 'application/csaf+json'
+                                       or (href.endswith('.json') and 'csaf' in href.lower())):
+            return href
+    return ''
+
+
+def rss_items(data):
+    """The items of an RSS 2.0 or Atom feed: [{id, title, link, text, published, updated, csaf}]."""
+    root = ET.fromstring(data)
+    items = []
+    if root.tag == f'{ATOM}feed':
+        for e in root.findall(f'{ATOM}entry'):
+            links = e.findall(f'{ATOM}link')
+            link = next((x.get('href', '') for x in links if x.get('rel', 'alternate') == 'alternate'), '')
+            items.append({
+                'id': (e.findtext(f'{ATOM}id') or link).strip(),
+                'title': strip_html(e.findtext(f'{ATOM}title')),
+                'link': link,
+                'text': strip_html(e.findtext(f'{ATOM}summary') or e.findtext(f'{ATOM}content')),
+                'published': _date(e.findtext(f'{ATOM}published') or e.findtext(f'{ATOM}updated')),
+                'updated': _date(e.findtext(f'{ATOM}updated') or e.findtext(f'{ATOM}published')),
+                'csaf': _csaf_link(e),
+            })
+        return items
+    channel = root.find('channel')
+    for it in (channel.findall('item') if channel is not None else []):
+        link = (it.findtext('link') or '').strip()
+        encoded = next((c.text for c in it if c.tag.endswith('}encoded')), '')
+        when = _date(it.findtext('pubDate'))
+        items.append({
+            'id': (it.findtext('guid') or link or it.findtext('title') or '').strip(),
+            'title': strip_html(it.findtext('title')),
+            'link': link,
+            'text': strip_html(it.findtext('description') or encoded),
+            'published': when,
+            'updated': when,
+            'csaf': _csaf_link(it),
+        })
+    return items
+
+
+def name_pattern(name):
+    """The software's name as a whole word: 'Proxmox VE' in 'Proxmox VE 9.3', not 'NetBox' in 'netbox-plugin'."""
+    return re.compile(r'(?<![\w.-])' + re.escape(name) + r'(?![\w-])', re.IGNORECASE)
+
+
+def advisory_id(item):
+    """A short id from the item's link, guid or title (FG-IR-26-280, USN-7000-1, GHSA-…), else ''."""
+    for text in (item['link'], item['id'], item['title']):
+        m = ADVISORY_ID.search(text or '')
+        if m:
+            return m.group(1).upper() if not m.group(1).lower().startswith('ghsa') else m.group(1)
+    return ''
+
+
+def text_facts(text):
+    """CVEs, CVSS and severity written in a bulletin's text."""
+    m = SEVERITY_RE.search(text)
+    severity = (m.group(1) or m.group(2)).lower() if m else ''
+    cvss = max((float(x) for x in CVSS_RE.findall(text) if float(x) <= 10), default=None)
+    return {'cves': sorted(set(CVE_RE.findall(text))), 'cvss': cvss,
+            'severity': 'medium' if severity == 'moderate' else severity}
 
 
 #

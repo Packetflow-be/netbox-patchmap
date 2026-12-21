@@ -1,5 +1,6 @@
 """Import advisories for the software in use and judge them against its installations."""
 import datetime
+import hashlib
 import re
 
 from django.db import transaction
@@ -112,6 +113,90 @@ def import_github(software, fetcher, log):
     return changed
 
 
+def _feed_slug(name):
+    return re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:30] or 'feed'
+
+
+def import_feeds(software, fetcher, log, days):
+    """Vendor bulletins from the RSS/Atom feeds in the settings that name software in use."""
+    changed = []
+    recent = timezone.now() - datetime.timedelta(days=7)
+    since = timezone.now() - datetime.timedelta(days=days)
+    for feed in _setting('feeds') or []:
+        name, slug = feed['name'], _feed_slug(feed['name'])
+        only = set(feed.get('software') or [])
+        mine = [(sw, rx, adv.name_pattern(sw.name)) for sw, rx in software if not only or sw.slug in only]
+        try:
+            items = adv.rss_items(fetcher(feed['url'], timeout=60, raw=True))
+        except Exception as e:  # one broken feed never stops the others
+            log(f'{name}: not read ({type(e).__name__}: {e})')
+            continue
+        n = 0
+        for item in items:
+            when = item['updated'] or item['published']
+            if when is not None and when < since:
+                continue
+            text = f"{item['title']} {item['text']}"
+            hits = [sw for sw, rx, nm in mine if rx.search(text) or nm.search(text)]
+            if not hits and not item['csaf']:
+                continue
+            ident = f"{slug}:{adv.advisory_id(item) or hashlib.sha1(item['id'].encode()).hexdigest()[:12]}"[:100]
+            existing = Advisory.objects.filter(identifier=ident).first()
+            if existing and when is not None and when < recent and when <= existing.last_updated:
+                continue  # read before and older than a week: CSAF revisions of old bulletins are rare
+            facts = adv.text_facts(text)
+            doc = None
+            if item['csaf']:
+                try:
+                    doc = fetcher(item['csaf'])
+                except Exception as e:
+                    log(f'{name}: CSAF {item["csaf"]} not read ({type(e).__name__})')
+            if doc:
+                products = adv.csaf_products(doc)
+                ids = {}
+                for p in products:
+                    for sw, rx, nm in mine:
+                        if rx.search(p['name']) or nm.search(p['name']):
+                            ids[p['name']] = sw.pk
+                            break
+                if not ids:
+                    continue  # the CSAF document says exactly what it covers: none of ours
+                products = [{**{k: p[k] for k in ('name', 'range', 'cves')}, 'software_id': ids[p['name']]}
+                            for p in products if p['name'] in ids]
+                csaf = adv.csaf_facts(doc)
+                severity, cvss = csaf['severity'] or facts['severity'], csaf['cvss'] or facts['cvss']
+                title = csaf['title'] or item['title']
+                summary = csaf['summary'] or item['text']
+                tracking = (doc.get('document', {}).get('tracking') or {}).get('id')
+                if tracking:
+                    ident = f'{slug}:{tracking}'[:100]
+                published, updated = _dt(csaf['published']) or item['published'], _dt(csaf['updated']) or when
+                cves = sorted({c for p in products for c in p['cves']}) or facts['cves']
+            else:
+                if not hits:
+                    continue
+                cves = facts['cves']
+                products = [{'name': sw.name, 'software_id': sw.pk, 'range': '', 'cves': cves} for sw in hits]
+                severity, cvss, title, summary = facts['severity'], facts['cvss'], item['title'], item['text']
+                published, updated = item['published'], when
+            obj, _ = Advisory.objects.update_or_create(identifier=ident, defaults={
+                'source': AdvisorySourceChoices.FEED,
+                'title': (title or ident)[:300],
+                'document_url': (item['link'] or item['csaf'])[:500],
+                'severity': severity if severity in ('low', 'medium', 'high', 'critical') else '',
+                'cvss': cvss,
+                'cves': cves,
+                'products': products,
+                'summary': f'{name}: {summary}'[:5000],
+                'published': published,
+                'updated': updated,
+            })
+            changed.append(obj)
+            n += 1
+        log(f'{name}: {n} advisories new or updated')
+    return changed
+
+
 def enrich(advisories, fetcher, log):
     """KEV entries and EPSS for the CVEs of these advisories."""
     cves = sorted({c for a in advisories for c in a.cves})
@@ -184,6 +269,7 @@ def run(fetcher=adv.fetch, log=print, days=None):
         changed = import_wid(software, fetcher, log, days)
         if _setting('github_advisories'):
             changed += import_github(software, fetcher, log)
+        changed += import_feeds(software, fetcher, log, days)
         enrich(changed, fetcher, log)
     # Every advisory again: versions change every night (make patch) and installations come and go.
     written = rematch(software=software, fetcher=fetcher)
