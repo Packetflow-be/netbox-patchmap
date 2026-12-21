@@ -459,3 +459,49 @@ class FeedImportTest(TestCase):
         with mock.patch('django.utils.timezone.now', return_value=datetime.datetime(2027, 1, 1, tzinfo=datetime.UTC)):
             self.run_feeds(feeds, counting)
         self.assertNotIn('https://psirt.test/csaf_fg-ir-26-900.json', seen)
+
+
+class BackfillTest(TestCase):
+    """Software that comes into use after the first import still gets the advisories of the look-back window."""
+
+    @classmethod
+    def setUpTestData(cls):
+        vm = create_test_virtualmachine('host1')
+        old = Software.objects.create(name='Zabbix server', slug='zabbix-server', advisory_match=r'(?i)\bzabbix\b')
+        new = Software.objects.create(name='RouterOS', slug='routeros', advisory_match=r'(?i)routeros')
+        cls.old = Installation.objects.create(software=old, version='8.0.0', virtual_machine=vm)
+        Installation.objects.filter(pk=cls.old.pk).update(created=datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC))
+        cls.new = Installation.objects.create(software=new, version='', virtual_machine=vm)
+        # an earlier import: the window now starts a day before this advisory's update
+        Advisory.objects.create(identifier='WID-SEC-W-2026-0100', source='wid', title='earlier',
+                                updated=datetime.datetime(2026, 12, 20, tzinfo=datetime.UTC))
+
+    def test_new_software_gets_the_look_back(self):
+        def entry(ident, product, published):
+            return {'id': ident, 'published': published, 'updated': published, 'content': {'src': f'https://wid/{ident}'},
+                    'category': [{'scheme': 'x?product_name', 'term': product}]}
+        feed = {'feed': {'entry': [
+            entry('WID-SEC-W-2026-0200', 'MikroTik RouterOS', '2026-11-15T10:00:00Z'),   # old, new software: in
+            entry('WID-SEC-W-2026-0201', 'Zabbix', '2026-11-15T10:00:00Z'),              # old, old software: out
+            entry('WID-SEC-W-2026-0202', 'Zabbix', '2026-12-20T12:00:00Z'),              # in the window: in
+        ]}}
+        doc = {'document': {'title': 'x', 'tracking': {}}, 'product_tree': {}, 'vulnerabilities': []}
+
+        def fetch(url, **kwargs):
+            if 'bsi-wid' in url:
+                return feed
+            if url.startswith('https://wid/'):
+                return doc
+            if 'known_exploited' in url:
+                return {'vulnerabilities': []}
+            return {'data': []}
+        logs = []
+        with override_settings(PLUGINS_CONFIG=_plugin_config()), \
+                mock.patch('django.utils.timezone.now',
+                           return_value=datetime.datetime(2026, 12, 21, 12, tzinfo=datetime.UTC)):
+            run(fetcher=fetch, log=logs.append, days=90)
+        ids = set(Advisory.objects.values_list('identifier', flat=True))
+        self.assertIn('WID-SEC-W-2026-0200', ids)
+        self.assertNotIn('WID-SEC-W-2026-0201', ids)
+        self.assertIn('WID-SEC-W-2026-0202', ids)
+        self.assertTrue(any('back to 2026-09-22 for RouterOS' in m for m in logs), logs)

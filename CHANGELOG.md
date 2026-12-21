@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 (2026-12-21)
+
+Software that comes into use after the first import (a platform just linked, a device just added, a new catalog
+entry) missed the WID advisories published before it: the import only reads what changed since the last run. Now
+software whose first active installation is younger than `advisories_days` also gets the WID advisories published
+within that look-back, once per run until it is older (stored advisories aren't fetched again).
+
 ## 0.4.0 (2026-12-21)
 
 **Installations from platforms.** A software can name a platform family (`Software.platform`, field *Platform

@@ -45,16 +45,36 @@ def _since(days):
     return timezone.now() - datetime.timedelta(days=days), True
 
 
+def _new_in_use(software, days):
+    """Software whose first active installation is younger than `days`: it missed the earlier imports, so it gets
+    the first import's look-back (a platform just linked, a device just added, a new catalog entry)."""
+    cutoff = timezone.now() - datetime.timedelta(days=days)
+    out = []
+    for sw, rx in software:
+        first = sw.installations.filter(status=InstallationStatusChoices.ACTIVE).order_by('created') \
+            .values_list('created', flat=True).first()
+        if first and first >= cutoff:
+            out.append((sw, rx))
+    return out
+
+
 def import_wid(software, fetcher, log, days):
     """Advisories from the WID feed that name software in use; returns the ones created or updated."""
     since, first = _since(days)
+    back = timezone.now() - datetime.timedelta(days=days)
+    new = [] if first else _new_in_use(software, days)
     changed = []
     for entry in adv.feed_entries(fetcher(_setting('wid_feed'), timeout=300, raw=True)):
         when = _dt(entry.get('published') if first else entry.get('updated'))
-        if when is None or when < since:
+        published = _dt(entry.get('published'))
+        if when is not None and when >= since:
+            pool = software
+        elif new and published is not None and published >= back:
+            pool = new  # older than this window, but new to software that just came into use
+        else:
             continue
         names = adv.entry_product_names(entry)
-        if not any(rx.search(n) for _, rx in software for n in names):
+        if not any(rx.search(n) for _, rx in pool for n in names):
             continue
         existing = Advisory.objects.filter(identifier=entry['id']).first()
         if existing and existing.updated and existing.updated >= (_dt(entry.get('updated')) or existing.updated):
@@ -75,7 +95,8 @@ def import_wid(software, fetcher, log, days):
             'updated': _dt(facts['updated']) or _dt(entry.get('updated')),
         })
         changed.append(obj)
-    log(f'WID: {len(changed)} advisories new or updated since {since:%Y-%m-%d}')
+    extra = f'; back to {back:%Y-%m-%d} for {", ".join(sw.name for sw, _ in new)}' if new else ''
+    log(f'WID: {len(changed)} advisories new or updated since {since:%Y-%m-%d}{extra}')
     return changed
 
 
