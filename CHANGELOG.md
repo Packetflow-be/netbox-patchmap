@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+**feedhub as the source, NetBox as the screen.** With [feedhub](https://github.com/Packetflow-be/feedhub) 0.2.0
+(`feedhub_url`, `feedhub_token`):
+
+- **Advisory data through feedhub's mirror:** every fetch of the import (WID, KEV, EPSS, GitHub, Ubuntu, OSV,
+  vendor feeds and the CSAF documents they link) goes to `<feedhub>/v1/mirror/<host>/<path>`: the same bytes, so
+  NetBox needs no internet access, and an offline site's NetBox reads a feedhub fed by bundles. `feedhub_mirror:
+  False` keeps fetching from the internet while still taking events from feedhub.
+- **Advisory data as of:** when each source was read at the origin (feedhub's `X-Feedhub-Fetched-At`, else the
+  time of the import) is recorded per import and shown on the overview and the widget; data older than
+  `advisory_max_age_days` (3) opens a to-do.
+- **To-dos** (new models `Todo`, `ExpectedRun`; migration 0005): one per problem (channel + site + key), on the
+  device or VM it is about. From feedhub's events every 5 minutes (system job *Patch map: to-dos*): items open,
+  update and close; a sync closes what its source no longer reports; a failed run opens `<unit>`, an Ansible run
+  one to-do per failed host, the next good run closes them; a run that says how often it runs (`every`) becomes an
+  expected run, and a quiet one opens `<unit>/missed`. Open advisory matches become one to-do per site, advisory,
+  software and version (closing when the match is fixed, not affected or reviewed). The plugin's own: advisory
+  data too old, feedhub unreachable (30 min), events lost. Done to-dos go after `todo_keep_days` (180).
+- **Where:** *Software → To-dos* and *Expected runs* (lists, filters, bulk edit; to-dos by hand too), an *Open
+  to-dos* panel on devices and VMs, the dashboard widget **To-dos**, search, REST API (`todos/`, `expected-runs/`).
+- **Teams** (`notifications`): per rule a card at once for urgent new to-dos, a daily digest and resolved ones;
+  links to NetBox with `netbox_url`. (This replaces feedhub 0.1.0's cards.)
+- `manage.py patchmap_advisories` uses the same fetcher and records freshness.
+
 ## 0.4.1 (2026-12-21)
 
 Software that comes into use after the first import (a platform just linked, a device just added, a new catalog
