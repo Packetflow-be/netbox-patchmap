@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+Vendor bulletins from **RSS and Atom feeds** (`feeds` setting), next to WID and GitHub (source *Feed*):
+- An item that links a CSAF document (Fortinet's PSIRT feed does, `csaf:link`) is judged on the document's
+  products and version ranges, like WID; an item without one that names software in use (its `advisory_match`, or
+  its name as a whole word) becomes a match to *check*. CVEs, CVSS and severity are read from the text; KEV/EPSS
+  as before. `software: [slugs]` limits what a feed can match. A feed that cannot be read is logged and skipped.
+- Version ranges: intervals with a lower and an upper bound (`FortiOS/>=7.4.0|<=7.4.8`, `vers:…/>=1|<2`), exact
+  versions and Fortinet's `7.4 all versions` (the whole line). A lone lower bound is still ignored (GitHub's
+  `>= 4.7.0, < 4.7.8` arrives split). **No more *fixed* on a guess**: when a match isn't affected but one of its
+  ranges could not be read, it is *check* (this can turn some earlier *fixed* WID matches into *check*).
+
 ## 0.2.1 (2026-12-21)
 
 The WID feed (~50 MB of JSON) is read one entry at a time instead of parsed whole: the import's peak memory drops
