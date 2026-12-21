@@ -115,7 +115,7 @@ class AdvisoryMatchTable(PrimaryModelTable):
     class Meta(PrimaryModelTable.Meta):
         model = AdvisoryMatch
         fields = ('pk', 'id', 'match', 'priority', 'status', 'advisory', 'title', 'severity', 'installation', 'host',
-                  'cves', 'known_exploited', 'reviewed', 'description', 'comments', 'tags', 'created',
+                  'cves', 'known_exploited', 'reviewed', 'reason', 'description', 'comments', 'tags', 'created',
                   'last_updated')
         default_columns = ('pk', 'priority', 'status', 'advisory', 'title', 'installation', 'host',
                            'known_exploited', 'reviewed')

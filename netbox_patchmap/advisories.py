@@ -1,7 +1,8 @@
 """Security advisories: fetch, parse and judge them against installations.
 
 Sources: the CERT-Bund WID CSAF feed (BSI, TLP WHITE), GitHub repository security advisories (software whose purl
-is pkg:github/<owner>/<repo>), CISA KEV (known exploited) and FIRST EPSS (exploit likelihood).
+is pkg:github/<owner>/<repo>), CISA KEV (known exploited) and FIRST EPSS (exploit likelihood). A known-exploited CVE
+on a distribution build is looked up at Ubuntu, Debian (OSV) or, for a Proxmox kernel, in kernel.org's CVE record.
 
 Pure functions here; the database side is in importer.py.
 """
@@ -21,11 +22,13 @@ __all__ = (
     'DISTRO_ORIGIN',
     'csaf_facts',
     'csaf_products',
+    'distro_answer',
     'distro_verdict',
     'dpkg_compare',
     'entry_product_names',
     'fetch',
     'github_repo',
+    'is_proxmox_kernel',
     'judge',
     'kev_hits',
     'priority',
@@ -48,6 +51,10 @@ DISTRO_BUILD = re.compile(
 DISTRO_ORIGIN = re.compile(r'(^|\.)(ubuntu\.com|debian\.org|canonical\.com)$', re.IGNORECASE)
 UBUNTU_CVE = 'https://ubuntu.com/security/cves/{}.json'
 OSV_VULN = 'https://api.osv.dev/v1/vulns/{}'
+CVE_RECORD = 'https://cveawg.mitre.org/api/cve/{}'
+KERNEL_ORG = '416baaa9-dc9f-4396-8d5f-8c081fb06d67'  # kernel.org's CNA id: the kernel's own word on its CVEs
+# Proxmox's kernel release: the upstream stable version it is based on, then Proxmox's own build number
+PVE_KERNEL = re.compile(r'^(\d+\.\d+\.\d+)-\d+(?:-bpo\d+)?-pve$')
 DEBIAN_MAJOR = {'buster': '10', 'bullseye': '11', 'bookworm': '12', 'trixie': '13', 'forky': '14'}
 
 
@@ -390,68 +397,185 @@ def dpkg_compare(a, b):
 
 UBUNTU_DONE = {'not-affected': 'not_affected', 'released': 'fixed', 'DNE': 'not_affected'}
 
+# Each *_status below returns (status, why): fixed / not_affected / affected / distribution, or None when the source
+# gives no answer (the match is then `check`). `why` names the source and what it says, for the match's page.
+
 
 def ubuntu_status(cve, source_package, codename, fetcher):
     """fixed / not_affected / affected (Ubuntu needed, pending, deferred) or None (Ubuntu doesn't know)."""
     try:
         data = fetcher(UBUNTU_CVE.format(cve))
     except Exception:  # 404 (unknown to Ubuntu), network: no verdict
-        return None
+        return None, 'no answer from Ubuntu'
     for pkg in data.get('packages', []):
         if pkg.get('name') != source_package:
             continue
         for st in pkg.get('statuses', []):
             if st.get('release_codename') == codename:
-                return UBUNTU_DONE.get(st.get('status'), 'affected')
-        return None
-    return 'not_affected' if data.get('packages') else None
+                said = ' '.join(x for x in (st.get('status'), st.get('description')) if x)
+                return UBUNTU_DONE.get(st.get('status'), 'affected'), f'Ubuntu {codename}: {said}'
+        return None, f'Ubuntu has no status for {codename}'
+    if data.get('packages'):
+        return 'not_affected', f'Ubuntu does not list {source_package}'
+    return None, 'Ubuntu lists no packages'
 
 
 def debian_status(cve, source_package, codename, version, fetcher):
-    """fixed / not_affected / affected from OSV's Debian record, comparing the installed version, or None."""
+    """fixed / not_affected / affected from OSV's Debian record, comparing the installed version; distribution when
+    Debian calls it unimportant and has no fix; or None."""
     major = DEBIAN_MAJOR.get(codename)
     if not major or not version:
-        return None
+        return None, 'Debian release or package version not known'
     try:
         data = fetcher(OSV_VULN.format('DEBIAN-' + cve))
     except Exception:
-        return None
+        return None, 'no answer from OSV (Debian)'
     for aff in data.get('affected', []):
         pkg = aff.get('package', {})
         if pkg.get('ecosystem') != f'Debian:{major}' or pkg.get('name') != source_package:
             continue
         fixed = [ev['fixed'] for r in aff.get('ranges', []) for ev in r.get('events', []) if 'fixed' in ev]
         if not fixed:
-            # No fix in this release. "unimportant": Debian doesn't consider it a security issue for its build
-            # (no update will come); a person decides, so check rather than affected.
+            # No fix in this release. "unimportant": Debian doesn't treat it as a security issue for its build, so no
+            # update will come and there is nothing to do here: the distribution's call, not an open match. Not
+            # `not_affected`: OSV still lists the version as affected, the reason is only a note in Debian's tracker.
             if (aff.get('ecosystem_specific') or {}).get('urgency') == 'unimportant':
-                return None
-            return 'affected'
-        return 'fixed' if dpkg_compare(version, fixed[0]) >= 0 else 'affected'
-    return 'not_affected'
+                return 'distribution', f'Debian {codename}: unimportant, no fix planned'
+            return 'affected', f'Debian {codename}: no fix yet'
+        status = 'fixed' if dpkg_compare(version, fixed[0]) >= 0 else 'affected'
+        return status, f'Debian {codename}: fixed in {fixed[0]}'
+    return 'not_affected', f'Debian {codename} does not list {source_package}'
 
 
-def distro_verdict(installation, cves, fetcher, cache=None):
-    """The distribution's answer for these CVEs on this installation: affected if any is, fixed / not_affected if
-    all are known to be, check otherwise."""
+#
+# Proxmox kernels: kernel.org's own CVE record
+#
+
+def is_proxmox_kernel(installation):
+    """The Linux kernel (not just any package whose version ends in -pve) as Proxmox builds it."""
+    if not (installation.version or '').endswith('-pve'):
+        return False
+    sw = installation.software
+    return (sw.slug == 'linux-kernel' or (sw.name or '').lower() == 'linux kernel'
+            or ':linux:linux_kernel' in (sw.cpe or ''))
+
+
+def _release(text):
+    """(7, 0, 13) from '7.0.13'; None for anything else (a release candidate, a commit, '7.0.*')."""
+    return tuple(int(x) for x in text.split('.')) if re.fullmatch(r'\d+(\.\d+)*', str(text or '')) else None
+
+
+def _line(text):
+    """(7, 0) from '7.0.*'; None for anything else."""
+    m = re.fullmatch(r'(\d+)\.(\d+)\.\*', str(text or ''))
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def _in_affected(ours, entry):
+    """Is our version in an 'affected' entry of the record? An entry that can't be read counts as yes: it may be the
+    one that names us."""
+    start = _release(entry.get('version'))
+    if start is None:
+        return True
+    if _lt(ours, start):
+        return False
+    if 'lessThan' in entry:
+        end = _release(entry['lessThan'])
+        return end is None or _lt(ours, end)
+    if 'lessThanOrEqual' in entry:
+        line, end = _line(entry['lessThanOrEqual']), _release(entry['lessThanOrEqual'])
+        if line:
+            return ours[:2] <= line
+        return end is None or not _lt(end, ours)
+    return ours[:2] == start[:2]  # no end given: the rest of that stable line
+
+
+def kernel_status(cve, version, fetcher):
+    """fixed / not_affected for a Proxmox kernel from kernel.org's CVE record, or None. Never affected: Proxmox
+    backports fixes without changing the upstream version, so an older base says nothing.
+
+    The record gives, per stable line, the release with the fix (7.0.13 up to 7.0.*), the mainline release with the
+    original fix (7.1 up to *) and the releases before the bug came in (0 up to 5.10); plus the older stable lines
+    that got the bug by a backport (affected 5.4.73 up to 5.5).
+    """
+    m = PVE_KERNEL.match(version or '')
+    if not m:
+        return None, 'kernel version not recognised'
+    base, ours = m.group(1), _release(m.group(1))
+    try:
+        data = fetcher(CVE_RECORD.format(cve))
+        meta, cna = data['cveMetadata'], data['containers']['cna']
+        if meta['cveId'] != cve or meta['state'] != 'PUBLISHED' or meta['assignerOrgId'] != KERNEL_ORG:
+            return None, 'no CVE record by kernel.org'
+        entries = [v for a in cna['affected'] if a.get('product') == 'Linux' for v in a.get('versions') or []
+                   if v.get('versionType') != 'git']
+        lines, mainline, introduced = {}, [], []
+        for v in entries:
+            start, upto = _release(v.get('version')), v.get('lessThanOrEqual')
+            if v.get('status') == 'affected':
+                # Without a type it only marks the release that brought the bug in; 'unaffected' below it says the same
+                if v.get('versionType') and _in_affected(ours, v):
+                    return None, f'kernel.org: {base} is in an affected range'
+            elif v.get('status') != 'unaffected' or start is None:
+                continue
+            elif start == (0,) and _release(v.get('lessThan')):
+                introduced.append(_release(v['lessThan']))
+            elif _line(upto) and _line(upto) == start[:2]:
+                lines[start[:2]] = max(start, lines.get(start[:2], start))
+            elif upto == '*' and len(start) == 2:  # a mainline release: every later line has the fix
+                mainline.append(start)
+    except Exception:  # not fetched (404, network, a feedhub that doesn't relay this host) or not a CVE record
+        return None, 'no CVE record could be read'
+
+    def text(release):
+        return '.'.join(str(n) for n in release)
+
+    fix = lines.get(ours[:2])  # our own stable line decides when the record names it
+    if fix is None:
+        if introduced and _lt(ours, min(introduced)):
+            return 'not_affected', f'kernel.org: introduced in {text(min(introduced))}, this kernel is {base}'
+        fix = max(mainline, default=None)
+    if fix is None:
+        return None, f'kernel.org names no fix for {base}'
+    if _lt(ours, fix):
+        return None, f'kernel.org: fixed in {text(fix)}, this kernel is {base}; Proxmox may have backported the fix'
+    return 'fixed', f'kernel.org: fixed in {text(fix)}, this kernel is {base}'
+
+
+def distro_answer(installation, cves, fetcher, cache=None):
+    """(status, why) for these CVEs on this installation: affected if any is, check if any has no answer,
+    distribution if the distribution leaves any as it is, else fixed / not_affected. `why` has a line per CVE."""
     cache = {} if cache is None else cache
+    kernel = is_proxmox_kernel(installation)
     src = installation.source_package or installation.package
-    if not cves or not src or not installation.distribution_release:
-        return 'check'
-    results = []
+    if not cves or not (kernel or (src and installation.distribution_release)):
+        return 'check', ''
+    results, why = [], []
     for cve in cves:
-        key = (installation.distribution, cve, src, installation.distribution_release, installation.package_version)
+        if kernel:
+            key = ('kernel.org', cve, installation.version)
+        else:
+            key = (installation.distribution, cve, src, installation.distribution_release,
+                   installation.package_version)
         if key not in cache:
-            if installation.distribution == 'ubuntu':
+            if kernel:
+                cache[key] = kernel_status(cve, installation.version, fetcher)
+            elif installation.distribution == 'ubuntu':
                 cache[key] = ubuntu_status(cve, src, installation.distribution_release, fetcher)
             elif installation.distribution == 'debian':
                 cache[key] = debian_status(cve, src, installation.distribution_release,
                                            installation.package_version, fetcher)
             else:
-                cache[key] = None
-        results.append(cache[key])
-    if 'affected' in results:
-        return 'affected'
-    if results and all(r in ('fixed', 'not_affected') for r in results):
-        return 'fixed' if 'fixed' in results else 'not_affected'
-    return 'check'
+                cache[key] = None, 'distribution not known'
+        status, said = cache[key]
+        results.append(status)
+        why.append(f'{cve}: {said}')
+    for status in ('affected', None, 'distribution', 'fixed'):
+        if status in results:
+            return status or 'check', '\n'.join(why)
+    return 'not_affected', '\n'.join(why)
+
+
+def distro_verdict(installation, cves, fetcher, cache=None):
+    """The status of distro_answer."""
+    return distro_answer(installation, cves, fetcher, cache)[0]

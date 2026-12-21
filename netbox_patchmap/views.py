@@ -417,6 +417,7 @@ class MatchPanel(panels.ObjectAttributesPanel):
     priority = attrs.ChoiceAttr('priority')
     known_exploited = attrs.BooleanAttr('known_exploited', label=_('Known exploited'))
     reviewed = attrs.BooleanAttr('reviewed')
+    reason = attrs.TemplatedAttr('reason', label=_('Reason'), template_name='netbox_patchmap/inc/reason_attr.html')
     cves = attrs.TemplatedAttr('cves', label=_('CVEs'), template_name='netbox_patchmap/inc/cves_attr.html')
     description = attrs.TextAttr('description')
 
@@ -463,7 +464,7 @@ class AdvisoryMatchBulkEditView(generic.BulkEditView):
         # A status set by a person sticks: the import keeps reviewed matches' status
         if form.cleaned_data.get('status') and not obj.reviewed:
             obj.reviewed = True
-            obj.save(update_fields=['reviewed'])
+            obj.save(update_fields=['reviewed', 'reason'])
 
 
 @register_model_view(AdvisoryMatch, 'bulk_delete', path='delete', detail=False)

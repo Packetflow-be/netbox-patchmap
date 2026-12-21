@@ -190,8 +190,10 @@ class Installation(PrimaryModel):
     @property
     def is_distribution_build(self):
         """Built by Ubuntu or Debian: fixes come as backports, so upstream version ranges can't judge it."""
-        from .advisories import DISTRO_BUILD, DISTRO_ORIGIN
+        from .advisories import DISTRO_BUILD, DISTRO_ORIGIN, is_proxmox_kernel
         if self.distribution and DISTRO_ORIGIN.search(self.origin or ''):
+            return True
+        if is_proxmox_kernel(self):  # Proxmox backports too, whatever repository it came from
             return True
         # A known origin that isn't the distribution's archive (a vendor repository): upstream versions apply.
         # "local" = only dpkg knows the installed version (an outdated package): decide by its version string.
@@ -283,6 +285,10 @@ class AdvisoryMatch(PrimaryModel):
         verbose_name=_('reviewed'), default=False,
         help_text=_('A person set the status: the import keeps it (priority and CVEs still update)'),
     )
+    reason = models.TextField(
+        verbose_name=_('reason'), blank=True, editable=False,
+        help_text=_('Why the import gave this status: what the distribution or kernel.org says per CVE'),
+    )
 
     class Meta:
         ordering = ('priority', '-advisory__published', 'installation')
@@ -295,6 +301,11 @@ class AdvisoryMatch(PrimaryModel):
 
     def __str__(self):
         return f'{self.advisory} / {self.installation}'
+
+    def save(self, *args, **kwargs):
+        if self.reviewed:
+            self.reason = ''  # it explained the import's status, not the one a person set
+        super().save(*args, **kwargs)
 
     @property
     def is_open(self):

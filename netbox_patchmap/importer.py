@@ -240,7 +240,7 @@ def rematch(advisories=None, software=None, fetcher=adv.fetch, installations=Non
 
     A distribution build (Ubuntu, Debian package) is not judged on upstream version ranges: its fixes come as
     backports with nightly patching, so it gets status `distribution`; a P1 (known exploited) one asks the
-    distribution whether this exact version is affected.
+    distribution whether this exact version is affected (a Proxmox kernel: kernel.org's CVE record).
     """
     software = software if software is not None else _software_in_use()
     verdicts = {}
@@ -259,21 +259,22 @@ def rematch(advisories=None, software=None, fetcher=adv.fetch, installations=Non
             if installations is not None:
                 active = active.filter(pk__in=[i.pk for i in installations])
             for inst in active:
+                reason = ''
                 if not inst.is_distribution_build:
                     status = adv.judge(inst.version, ranges)
                 elif prio == 'p1':
-                    status = adv.distro_verdict(inst, kev, fetcher, verdicts)
+                    status, reason = adv.distro_answer(inst, kev, fetcher, verdicts)
                 else:
                     status = 'distribution'
                 match = AdvisoryMatch.objects.filter(advisory=a, installation=inst).first()
                 if match is None:
                     AdvisoryMatch.objects.create(advisory=a, installation=inst, status=status, priority=prio,
-                                                 cves=cves, known_exploited=bool(kev))
+                                                 cves=cves, known_exploited=bool(kev), reason=reason)
                     written += 1
                     continue
                 fields = {'priority': prio, 'cves': cves, 'known_exploited': bool(kev)}
                 if not match.reviewed:
-                    fields['status'] = status
+                    fields.update(status=status, reason=reason)
                 if any(getattr(match, k) != v for k, v in fields.items()):
                     for k, v in fields.items():
                         setattr(match, k, v)

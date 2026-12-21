@@ -371,6 +371,9 @@ def group_item(group):
     summary += f'\nHosts ({len(hosts)}): ' + ', '.join(hosts)
     if cves:
         summary += '\nCVEs: ' + ' '.join(cves[:12]) + (' …' if len(cves) > 12 else '')
+    reasons = sorted({m.reason for m in group if m.reason})
+    if reasons:
+        summary += '\n' + '\n'.join(reasons)
     if a.summary:
         summary += '\n\n' + a.summary[:1500]
     on = ', '.join(hosts[:6]) + (' …' if len(hosts) > 6 else '')

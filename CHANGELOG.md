@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.0 (2026-12-21)
+
+**Answers for two known-exploited (P1) cases that always stayed *check*.**
+
+- **Proxmox kernels** (`7.0.14-30-pve`): no distribution answers for them, so the import reads kernel.org's own CVE
+  record (`cveawg.mitre.org`). The upstream release the kernel is based on, at or past the fix of its stable line (or
+  past the mainline fix): *fixed*; older than the release that brought the bug in: *not affected*; anything else
+  (older than the fix, a line the record doesn't name, a record by another organisation or without releases, no
+  answer): *check*. Never *affected*: Proxmox backports fixes. Every known-exploited CVE of the match must have an
+  answer.
+- **Debian's *unimportant* CVEs without a fix** are *Distribution package* instead of *check*: Debian doesn't treat
+  them as a security issue for its build and plans no update.
+- **Reason:** a match shows why the import gave its status, per CVE ("kernel.org: fixed in 7.0.13, this kernel is
+  7.0.14"), on its page, in the API (`reason`, read-only), as an optional table column and in the to-do. Empty once a
+  person has reviewed the match. Migration 0007.
+
+With feedhub: needs 0.2.1, which relays `cveawg.mitre.org`; with 0.2.0 those kernels stay *check*. Without feedhub,
+NetBox needs outbound HTTPS to that host.
+
 ## 0.5.1 (2026-12-21)
 
 **English first.** CERT-Bund WID publishes its advisories in German only. A German CSAF document (`document.lang`
