@@ -1,6 +1,6 @@
 from netbox.plugins import PluginConfig
 
-__version__ = '0.5.0'
+__version__ = '0.5.1'
 
 
 class PatchmapConfig(PluginConfig):
@@ -20,6 +20,9 @@ class PatchmapConfig(PluginConfig):
         'kev_feed': 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json',
         'github_advisories': True,
         'advisories_days': 90,  # the first import looks this far back
+        # English first: German advisories (CERT-Bund WID) get an English title and summary, the German original
+        # kept below it. False keeps the publisher's text as it is.
+        'english_advisories': True,
         # Vendor bulletins as RSS or Atom: [{'name': 'Fortinet PSIRT', 'url': '...', 'software': ['fortios']}].
         # An item with a CSAF document (Fortinet links one) is judged on its version ranges; any other item that
         # names software in use (advisory_match or the software's name) is a match to check. 'software' (slugs)

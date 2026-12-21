@@ -1,4 +1,5 @@
 import datetime
+import importlib
 from unittest import mock
 
 from django.test import override_settings
@@ -7,6 +8,7 @@ from django.urls import reverse
 from utilities.testing import APITestCase, TestCase, create_test_device, create_test_virtualmachine
 
 from netbox_patchmap import advisories as adv
+from netbox_patchmap.english import ORIGINAL, english
 from netbox_patchmap.importer import rematch, run
 from netbox_patchmap.models import Advisory, AdvisoryMatch, Installation, Software
 
@@ -56,7 +58,7 @@ class EngineTest(TestCase):
 
 
 DOC = {
-    'document': {'title': 'Zabbix: Schwachstelle', 'aggregate_severity': {'text': 'hoch'},
+    'document': {'title': 'Zabbix: Schwachstelle', 'aggregate_severity': {'text': 'hoch'}, 'lang': 'de-DE',
                  'tracking': {'initial_release_date': '2026-12-18T10:00:00Z',
                               'current_release_date': '2026-12-19T10:00:00Z'},
                  'notes': [{'category': 'summary', 'text': 'Ein Angreifer kann...'}]},
@@ -116,6 +118,16 @@ class ImportTest(TestCase):
         self.assertEqual(AdvisoryMatch.objects.get(advisory=wid, installation=self.zpi).status, 'fixed')
         gh = AdvisoryMatch.objects.get(advisory__identifier='GHSA-aaaa-bbbb-cccc', installation=self.nb)
         self.assertEqual((gh.status, gh.priority), ('affected', 'p3'))
+        # English first, the German original kept below
+        self.assertEqual(wid.title, 'Zabbix: Vulnerability')
+        self.assertTrue(wid.summary.startswith('An attacker can exploit a vulnerability in Zabbix.'))
+        self.assertIn('CERT-Bund original (German): Zabbix: Schwachstelle\nEin Angreifer kann...', wid.summary)
+
+    def test_original_language_when_asked(self):
+        with override_settings(PLUGINS_CONFIG=_plugin_config(english_advisories=False)):
+            run(fetcher=fetcher, log=lambda m: None, days=3650)
+        wid = Advisory.objects.get(identifier='WID-SEC-W-2026-0001')
+        self.assertEqual((wid.title, wid.summary), ('Zabbix: Schwachstelle', 'Ein Angreifer kann...'))
 
     def test_reviewed_status_kept_and_upgrade_fixes(self):
         run(fetcher=fetcher, log=lambda m: None, days=3650)
@@ -505,3 +517,92 @@ class BackfillTest(TestCase):
         self.assertNotIn('WID-SEC-W-2026-0201', ids)
         self.assertIn('WID-SEC-W-2026-0202', ids)
         self.assertTrue(any('back to 2026-09-22 for RouterOS' in m for m in logs), logs)
+
+
+class EnglishTest(TestCase):
+    """WID's German wording (samples from the live feed, typos included) → English first."""
+
+    def test_titles(self):
+        cases = {
+            'QEMU: Mehrere Schwachstellen': 'QEMU: Multiple vulnerabilities',
+            'HAProxy: Mehrere Schwachstellen ermöglichen Denial of Service':
+                'HAProxy: Multiple vulnerabilities allow denial of service',
+            'Linux Kernel: Mehrere Schwachstellen ermöglichen nicht spezifizierten Angriff':
+                'Linux Kernel: Multiple vulnerabilities allow unspecified attack',
+            'sudo: Schwachstelle ermöglicht Manipulation von Daten und Denial of Service':
+                'sudo: Vulnerability allows data tampering and denial of service',
+            'Redis: Mehrere Schwachstellen ermöglichen Ausführen von beliebigem Programmcode mit Administratorrechten':
+                'Redis: Multiple vulnerabilities allow code execution with administrator rights',
+            'MikroTik RouterOS: Schwachstelle ermöglicht Umgehen von Sicherheitsvorkehrungen':
+                'MikroTik RouterOS: Vulnerability allows security bypass',
+            'X: Schwachstelle ermöglicht Erlangen von Administratorrechten':
+                'X: Vulnerability allows privilege escalation',
+            'X: Schwachstelle ermöglicht Manipulation und Offenlegung von Daten':
+                'X: Vulnerability allows data tampering and information disclosure',
+            'Fortinet Produkte: Mehrere Schwachstellen': 'Fortinet products: Multiple vulnerabilities',
+        }
+        for de, en in cases.items():
+            self.assertEqual(english(de, '')[0], en)
+
+    def test_summaries(self):
+        title, summary = english('sudo: Schwachstellen ermöglicht Privilegieneskalation',
+                                 'Ein lokaler Angreifer kann eine Schwachstelle in sudo ausnutzen, um seine '
+                                 'Privilegien zu erweitern.')
+        self.assertEqual(title, 'sudo: Vulnerability allows privilege escalation')  # one CVE: the summary counts
+        self.assertEqual(summary.split('\n\n')[0],
+                         'A local attacker can exploit a vulnerability in sudo. Impact: privilege escalation.')
+        cases = {
+            'Ein entfernter, anonymer Angreifer kann mehrere Schwachstellen in HAProxy ausnutzen, um einen Denial '
+            'of Service Angriff durchzuführen.':
+                'A remote, unauthenticated attacker can exploit multiple vulnerabilities in X. '
+                'Impact: denial of service.',
+            'Ein Angreifer aus einem angrenzenden Netzwerk kann eine Schwachstelle in CPython ausnutzen, um '
+            'Sicherheitsvorkehrungen zu umgehen.':
+                'An attacker on an adjacent network can exploit a vulnerability in X. Impact: security bypass.',
+            'Ein entfernter, authentisierter Angreifer kann mehrere Schwachstellen in QEMU ausnutzen, um einen '
+            'Denial of Service Angriff durchzuführen oder Informationen offenzulegen.':
+                'A remote, authenticated attacker can exploit multiple vulnerabilities in X. '
+                'Impact: denial of service, information disclosure.',
+            'Eiin Angreifer kann mehrere Schwachstellen im Linux Kernel ausnutzen, um einen Denial-of-Service-'
+            'Zustand zu erzeugen oder andere, nicht näher bezeichnete Angriffe durchzuführen.':
+                'An attacker can exploit multiple vulnerabilities in X. Impact: denial of service, unspecified attack.',
+            'Ein Angreifer kann mehrere Schwachstellen in PHP ausnutzen, um beliebigen Programmcode auszuführen, '
+            'Informationen auszulesen, Daten zu manipulieren, Sicherheitsvorkehrungen zu umgehen oder einen '
+            'Denial-of-Service-Angriff durchzuführen.':
+                'An attacker can exploit multiple vulnerabilities in X. Impact: code execution, information '
+                'disclosure, data tampering, security bypass, denial of service.',
+            'Ein lokaler Angreifer kann mehrere Schwachstellen im Linux Kernel ausnutzen, um Code als root '
+            'auszuführen und Dateien zu manipulieren.':
+                'A local attacker can exploit multiple vulnerabilities in X. '
+                'Impact: code execution with administrator rights, file tampering.',
+        }
+        for de, en in cases.items():
+            title, summary = english('X: Mehrere Schwachstellen', de)
+            self.assertEqual(summary.split('\n\n')[0], en)
+            self.assertTrue(summary.endswith(f'{ORIGINAL} X: Mehrere Schwachstellen\n{de}'))
+
+    def test_english_and_converted_text_unchanged(self):
+        plain = ('NetBox XSS', 'Stored XSS in custom links')
+        self.assertEqual(english(*plain), plain)
+        once = english('QEMU: Mehrere Schwachstellen', 'Ein Angreifer kann mehrere Schwachstellen in QEMU ausnutzen.')
+        self.assertEqual(english(*once), once)
+
+    def test_only_german_documents(self):
+        doc = {'document': {'title': 'X: Mehrere Schwachstellen', 'lang': 'en-US'}}
+        self.assertEqual(adv.csaf_facts(doc)['title'], 'X: Mehrere Schwachstellen')
+        self.assertEqual(adv.csaf_facts({'document': {**doc['document'], 'lang': 'de-DE'}})['title'],
+                         'X: Multiple vulnerabilities')
+
+    def test_migration_converts_stored_advisories(self):
+        from django.apps import apps
+        migration = importlib.import_module('netbox_patchmap.migrations.0006_advisories_in_english')
+        old = Advisory.objects.create(identifier='WID-OLD', source='wid', title='QEMU: Mehrere Schwachstellen',
+                                      summary='Ein lokaler Angreifer kann mehrere Schwachstellen in QEMU ausnutzen, '
+                                              'um einen Denial of Service Angriff durchzuführen.')
+        gh = Advisory.objects.create(identifier='GHSA-x', source='github', title='Schwachstelle', summary='')
+        migration.forwards(apps, None)
+        old.refresh_from_db()
+        gh.refresh_from_db()
+        self.assertEqual(old.title, 'QEMU: Multiple vulnerabilities')
+        self.assertTrue(old.summary.startswith('A local attacker can exploit multiple vulnerabilities in QEMU.'))
+        self.assertEqual(gh.title, 'Schwachstelle')  # only WID

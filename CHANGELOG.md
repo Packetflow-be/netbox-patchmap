@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.1 (2026-12-21)
+
+**English first.** CERT-Bund WID publishes its advisories in German only. A German CSAF document (`document.lang`
+`de-…`) now gets an English title and summary: "Linux Kernel: Multiple vulnerabilities allow denial of service",
+"A local attacker can exploit a vulnerability in sudo. Impact: privilege escalation." Translated by BSI's fixed
+wording (attacker, one or more vulnerabilities, impact classes), with no translation service: offline sites get the
+same text. The German original stays at the end of the summary. `english_advisories: False` keeps the publisher's
+text. Migration 0006 converts the WID advisories already imported (text only); open to-dos take the new text on
+their next run.
+
 ## 0.5.0 (2026-12-21)
 
 **feedhub as the source, NetBox as the screen.** With [feedhub](https://github.com/Packetflow-be/feedhub) 0.2.0
