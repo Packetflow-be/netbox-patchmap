@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-21)
 
 Vendor bulletins from **RSS and Atom feeds** (`feeds` setting), next to WID and GitHub (source *Feed*):
 - An item that links a CSAF document (Fortinet's PSIRT feed does, `csaf:link`) is judged on the document's
