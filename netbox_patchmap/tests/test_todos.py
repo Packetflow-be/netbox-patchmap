@@ -68,10 +68,30 @@ class ItemsAndSyncTest(TestCase):
     def test_host_resolution(self):
         todos.apply_event(ev(1, 'items', {'channel': 'patching', 'items': [
             {'key': 'a', 'title': 'A', 'host': 'pack00bel-zab01.internal.example'},
-            {'key': 'b', 'title': 'B', 'host': 'unknown-host'}]}, site='nowhere'))
+            {'key': 'b', 'title': 'B', 'host': 'unknown-host'}]}, site=''))
         a, b = Todo.objects.order_by('key')
         self.assertEqual((a.virtual_machine, a.device), (self.vm, None))
         self.assertEqual((b.device, b.virtual_machine, b.host, b.site), (None, None, 'unknown-host', None))
+
+    def test_a_site_cannot_put_todos_on_another_sites_hosts(self):
+        Site.objects.create(name='VCD', slug='vcd00bel')
+        for site in ('vcd00bel', 'not-in-netbox'):
+            todos.apply_event(ev(1, 'items', {'channel': 'patching', 'items': [
+                {'key': 'x', 'title': 'X', 'host': 'pack00bel-nbx01'}]}, site=site))
+        self.assertFalse(Todo.objects.exclude(device=None).exists())
+        todos.apply_event(ev(2, 'items', {'channel': 'patching', 'items': [
+            {'key': 'x', 'title': 'X', 'host': 'pack00bel-nbx01'}]}, site='site-1'))
+        self.assertEqual(Todo.objects.get(site_slug='site-1').device, self.nbx)
+
+    def test_reports_cannot_touch_the_plugins_channels(self):
+        for channel in ('advisories', 'patchmap', 'runs'):
+            with self.assertRaises(ValueError):
+                todos.apply_event(ev(1, 'sync', {'channel': channel, 'source': 'patchmap', 'items': []}))
+
+    def test_long_keys_close(self):
+        key = 'k' * 250
+        todos.apply_event(ev(1, 'items', {'channel': 'c', 'items': [{'key': key, 'title': 'T'}]}))
+        self.assertEqual(todos.close('c', 'site-1', [key]), 1)
 
     def test_sync_closes_what_the_source_no_longer_reports(self):
         items = [{'key': 'x/run', 'title': 'X'}, {'key': 'y/run', 'title': 'Y'}]
@@ -98,8 +118,10 @@ class ItemsAndSyncTest(TestCase):
 class RunsTest(TestCase):
     @classmethod
     def setUpTestData(cls):
-        Site.objects.create(name='HQ', slug='pack00bel')
+        hq = Site.objects.create(name='HQ', slug='pack00bel')
         cls.nbx = create_test_virtualmachine('nbx01')
+        cls.nbx.site = hq
+        cls.nbx.save()
 
     def run_ev(self, seq, **body):
         base = {'unit': 'patch-site-pack.service', 'host': 'aut01', 'result': 'exit-code', 'exit_status': '2',
@@ -201,6 +223,8 @@ class AdvisoryTodoTest(TestCase):
         todos.sync_advisories(NOW)
         self.assertEqual(sorted(Todo.objects.filter(status='open').values_list('site_slug', flat=True)),
                          ['pack00bel'])
+        todos.sync_advisories(NOW + datetime.timedelta(minutes=5))  # re-checking is not a report
+        self.assertEqual(Todo.objects.get(site_slug='pack00bel').occurrences, 1)
         AdvisoryMatch.objects.all().delete()
         todos.sync_advisories(NOW)
         self.assertFalse(Todo.objects.filter(status='open').exists())
@@ -306,6 +330,22 @@ class PullEventsTest(TestCase):
         HubState.put('events', {'cursor': 500})  # feedhub's database was replaced: numbers start again
         self.assertEqual(todos.pull_events(Hub('https://f', 't', opener=FakeFeedhub(self.events(3))), NOW), 3)
 
+    def test_a_new_feedhub_database_starts_over(self):
+        class Db(FakeFeedhub):
+            def __init__(self, events, db):
+                super().__init__(events)
+                self.db = db
+
+            def __call__(self, url, headers, timeout):
+                status, h, data = super().__call__(url, headers, timeout)
+                body = json.loads(data)
+                body['db'] = self.db
+                return status, h, json.dumps(body).encode()
+        todos.pull_events(Hub('https://f', 't', opener=Db(self.events(5), 'one')), NOW)
+        self.assertEqual(HubState.get('events')['cursor'], 5)
+        # a new database that already went past the old cursor: still read from the start
+        self.assertEqual(todos.pull_events(Hub('https://f', 't', opener=Db(self.events(8), 'two')), NOW), 8)
+
     def test_unreachable_opens_after_30_minutes(self):
         hub = Hub('https://f', 't', opener=FakeFeedhub(fail=True))
         HubState.put('events', {'cursor': 0, 'last_ok': '2026-12-21T09:50:00Z'})
@@ -355,6 +395,22 @@ class NotifyTest(TestCase):
             self.assertEqual(todos.notify(late, self.poster), 1)
             self.assertEqual(self.sent[-1][1], 'Runs: 1 resolved')
             self.assertEqual(todos.notify(late, self.poster), 0)
+
+    def test_one_rule_per_channel(self):
+        rules = [{'webhook_url': 'https://a', 'channels': ['runs'], 'immediate': 'p3'},
+                 {'webhook_url': 'https://b', 'channels': ['runs', 'patching'], 'immediate': 'p3'},
+                 {'webhook_url': 'https://c', 'channels': ['patching'], 'immediate': 'p3'}]
+        self.make('a', 'p1')
+        self.make('b', 'p1', channel='patching')
+        with override_settings(PLUGINS_CONFIG=cfg(notifications=rules)):
+            self.assertEqual(todos.notify(NOW, self.poster), 2)
+        self.assertEqual(sorted(u for u, *_ in self.sent), ['https://a', 'https://c'])
+
+    def test_titles_cannot_make_links(self):
+        from netbox_patchmap import teams
+        t = self.make('[click](https://evil.example)', 'p1')
+        fact = teams.card('x', [t], lambda todo: '')['attachments'][0]['content']['body'][1]['facts'][0]
+        self.assertNotIn('](https://evil', fact['value'])
 
     def test_purge(self):
         t = self.make('old', 'p3')

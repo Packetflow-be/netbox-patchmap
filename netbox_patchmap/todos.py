@@ -15,7 +15,7 @@ import datetime
 import logging
 
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -59,8 +59,8 @@ def _site(slug):
 
 
 def resolve_host(name, site=None):
-    """(device, virtual machine) by name as a host reports it: exact, then without the domain; within the site
-    when that finds exactly one, else anywhere when unique."""
+    """(device, virtual machine) by name as a host reports it: exact, then without the domain; within the site when
+    the report names one (a site's writer can't put to-dos on another site's hosts), else anywhere when unique."""
     if not name:
         return None, None
     names = [name] + ([name.split('.')[0]] if '.' in name else [])
@@ -68,9 +68,9 @@ def resolve_host(name, site=None):
         for model in (Device, VirtualMachine):
             qs = model.objects.filter(name__iexact=n)
             if site is not None:
-                here = qs.filter(site=site)
-                if here.count() == 1:
-                    return (here.first(), None) if model is Device else (None, here.first())
+                # a VM is in a site by its own site or its cluster's
+                qs = qs.filter(Q(site=site) | Q(site__isnull=True, cluster___site=site)) \
+                    if model is VirtualMachine else qs.filter(site=site)
             if qs.count() == 1:
                 return (qs.first(), None) if model is Device else (None, qs.first())
     return None, None
@@ -86,14 +86,17 @@ def _values(item):
     return v
 
 
-def _target(item, values, site):
+def _target(item, values, site, site_slug=''):
     if 'device' in item or 'virtual_machine' in item:
         return item.get('device'), item.get('virtual_machine')
+    if site_slug and site is None:
+        return None, None  # a site NetBox doesn't know: no host of another site
     return resolve_host(values['host'], site)
 
 
-def upsert(channel, site_slug, source, item, now=None, kind=TodoKindChoices.ITEM):
-    """Open, update or close one to-do; returns new / reopened / closed / changed / unchanged / skipped."""
+def upsert(channel, site_slug, source, item, now=None, kind=TodoKindChoices.ITEM, report=True):
+    """Open, update or close one to-do; returns new / reopened / closed / changed / unchanged / skipped. report:
+    this is a report (it counts in occurrences and last_seen), not the plugin re-checking its own state."""
     now = now or timezone.now()
     status = item.get('status', 'open')
     values = _values(item)
@@ -102,7 +105,7 @@ def upsert(channel, site_slug, source, item, now=None, kind=TodoKindChoices.ITEM
         if status == 'done':  # closing what never opened: nothing to show
             return 'skipped'
         site = _site(site_slug)
-        device, vm = _target(item, values, site)
+        device, vm = _target(item, values, site, site_slug)
         Todo.objects.create(channel=channel, site_slug=site_slug, key=item['key'][:200], site=site, kind=kind,
                             source=source[:100], device=device, virtual_machine=vm, advisory=item.get('advisory'),
                             first_seen=now, last_seen=now, **values)
@@ -111,7 +114,7 @@ def upsert(channel, site_slug, source, item, now=None, kind=TodoKindChoices.ITEM
         return 'unchanged'
     changed = any(getattr(todo, k) != values[k] for k in CONTENT)
     if todo.host != values['host'] or 'device' in item or 'virtual_machine' in item:
-        todo.device, todo.virtual_machine = _target(item, values, todo.site or _site(site_slug))
+        todo.device, todo.virtual_machine = _target(item, values, todo.site or _site(site_slug), site_slug)
     if item.get('advisory') is not None:
         todo.advisory = item['advisory']
     if todo.status == TodoStatusChoices.DONE and status == 'open':
@@ -129,9 +132,10 @@ def upsert(channel, site_slug, source, item, now=None, kind=TodoKindChoices.ITEM
         todo.save()
         return 'closed'
     if not changed:
-        Todo.objects.filter(pk=todo.pk).update(last_seen=now, occurrences=F('occurrences') + 1,
-                                               device=todo.device, virtual_machine=todo.virtual_machine,
-                                               advisory=todo.advisory)
+        fields = {'device': todo.device, 'virtual_machine': todo.virtual_machine, 'advisory': todo.advisory}
+        if report:
+            fields.update(last_seen=now, occurrences=F('occurrences') + 1)
+        Todo.objects.filter(pk=todo.pk).update(**fields)
         return 'unchanged'
     if RANK[values['priority']] < RANK[todo.priority]:  # more urgent than what was announced: announce again
         todo.announced = None
@@ -146,17 +150,17 @@ def upsert(channel, site_slug, source, item, now=None, kind=TodoKindChoices.ITEM
 def close(channel, site_slug, keys, now=None):
     """Close these open to-dos as they are; returns how many closed."""
     now = now or timezone.now()
-    return Todo.objects.filter(channel=channel, site_slug=site_slug, key__in=list(keys),
+    return Todo.objects.filter(channel=channel, site_slug=site_slug, key__in=[k[:200] for k in keys],
                                status=TodoStatusChoices.OPEN).update(status=TodoStatusChoices.DONE, closed=now,
                                                                      last_seen=now)
 
 
-def sync(channel, site_slug, source, items, now=None, kind=TodoKindChoices.ITEM):
+def sync(channel, site_slug, source, items, now=None, kind=TodoKindChoices.ITEM, report=True):
     """items is the complete open set of `source` for this channel and site: its other open to-dos close."""
     now = now or timezone.now()
     counts = {}
     for item in items:
-        r = upsert(channel, site_slug, source, {**item, 'status': 'open'}, now, kind)
+        r = upsert(channel, site_slug, source, {**item, 'status': 'open'}, now, kind, report)
         counts[r] = counts.get(r, 0) + 1
     keys = {i['key'][:200] for i in items}
     gone = Todo.objects.filter(channel=channel, site_slug=site_slug, source=source[:100],
@@ -224,11 +228,17 @@ def apply_run(site, writer, body, now):
     return counts
 
 
+# Channels the plugin keeps itself: reports can't open or close to-dos there (runs only through run events)
+RESERVED = ('advisories', OWN, 'runs')
+
+
 def apply_event(event, now=None):
     """One feedhub event; returns counts."""
     now = now or _dt(event.get('received')) or timezone.now()
     site, writer, body = event.get('site', ''), event.get('writer', ''), event['body']
     kind = event['kind']
+    if kind in ('items', 'sync') and body.get('channel') in RESERVED:
+        raise ValueError(f"channel {body.get('channel')!r} is kept by the plugin")
     if kind == 'items':
         counts = {}
         for item in body.get('items', []):
@@ -257,6 +267,12 @@ def pull_events(hub, now=None, log_fn=None):
     try:
         while True:
             r = hub.events(after=cursor)
+            if r.get('db') and state.get('db') and r['db'] != state['db'] and cursor:
+                log_fn(f"feedhub's database changed ({state['db']} → {r['db']}): reading from the start")
+                cursor = 0
+                state['db'] = r['db']
+                continue
+            state['db'] = r.get('db') or state.get('db', '')
             if r.get('latest', 0) < cursor:  # feedhub's database was replaced: start over
                 log_fn(f'feedhub is at event {r.get("latest")}, NetBox read up to {cursor}: reading from the start')
                 cursor = 0
@@ -401,7 +417,7 @@ def sync_advisories(now=None):
         by_site.setdefault(slug, []).append(group_item(group))
     counts = {}
     for slug, items in by_site.items():
-        for k, v in sync('advisories', slug, OWN, items, now, TodoKindChoices.ADVISORY).items():
+        for k, v in sync('advisories', slug, OWN, items, now, TodoKindChoices.ADVISORY, report=False).items():
             counts[k] = counts.get(k, 0) + v
     gone = Todo.objects.filter(channel='advisories', source=OWN, status=TodoStatusChoices.OPEN) \
         .exclude(site_slug__in=list(by_site))
@@ -472,11 +488,17 @@ def notify(now=None, poster=None):
     now = now or timezone.now()
     poster = poster or teams.post
     sent = 0
+    taken = set()  # announcements are kept per to-do: one rule per channel, the first that names it
     for i, rule in enumerate(_setting('notifications') or []):
         url = rule.get('webhook_url')
         if not url:
             continue
         name = rule.get('name') or f'rule{i}'
+        mine = set(rule.get('channels') or ['*'])
+        if '*' in taken or ('*' in mine and taken) or mine & taken:
+            log.warning('notifications rule %s: its channels are already in an earlier rule; skipped', name)
+            continue
+        taken |= mine
         qs = Todo.objects.all()
         if rule.get('channels'):
             qs = qs.filter(channel__in=rule['channels'])

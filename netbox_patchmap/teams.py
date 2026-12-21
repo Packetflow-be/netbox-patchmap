@@ -10,14 +10,19 @@ UA = f'netbox-patchmap/{__version__}'
 CARD_MAX = 25
 
 
+def _plain(text):
+    """No markdown links of the sender's making: [, ], ( and ) are escaped."""
+    return ''.join('\\' + c if c in '[]()' else c for c in text)
+
+
 def _fact(todo, link, resolved):
-    title = todo.priority.upper() + (f' {todo.host}' if todo.host else '')
-    text = todo.title
+    title = todo.priority.upper() + (f' {_plain(todo.host)}' if todo.host else '')
+    text = _plain(todo.title)
     url = link(todo)
     if url.startswith(('https://', 'http://')):
         text = f'[{text}]({url})'
     if todo.action and not resolved:
-        text += f'  \nTo do: {todo.action}'
+        text += f'  \nTo do: {_plain(todo.action)}'
     return {'title': title, 'value': text}
 
 
