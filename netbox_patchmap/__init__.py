@@ -1,6 +1,6 @@
 from netbox.plugins import PluginConfig
 
-__version__ = '0.6.0'
+__version__ = '0.7.0'
 
 
 class PatchmapConfig(PluginConfig):
@@ -15,6 +15,9 @@ class PatchmapConfig(PluginConfig):
     default_settings = {
         # An installation reported by automation (source ansible/api) is stale when not seen for this many days.
         'stale_days': 2,
+        # May automation set the platform of a virtual machine to the OS it finds there? The collector asks this
+        # (GET /api/plugins/patchmap/settings/) before it changes a VM; its account also needs change permission.
+        'vm_platforms': False,
         # Advisories (a system job, twice a day; manage.py patchmap_advisories by hand)
         'wid_feed': 'https://wid.cert-bund.de/.well-known/csaf/white/bsi-wid-white.json',
         'kev_feed': 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json',

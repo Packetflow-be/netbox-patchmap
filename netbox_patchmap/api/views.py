@@ -1,6 +1,10 @@
 from django.db.models import Count
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from netbox.api.viewsets import NetBoxModelViewSet
+from netbox.plugins import get_plugin_config
 
 from .. import filtersets
 from ..models import Advisory, AdvisoryMatch, ExpectedRun, Installation, Software, Todo
@@ -52,3 +56,14 @@ class ExpectedRunViewSet(NetBoxModelViewSet):
     queryset = ExpectedRun.objects.select_related('site').prefetch_related('tags')
     serializer_class = ExpectedRunSerializer
     filterset_class = filtersets.ExpectedRunFilterSet
+
+
+class SettingsView(APIView):
+    """What automation may do, from PLUGINS_CONFIG (read-only)."""
+    _ignore_model_permissions = True
+    schema = None
+
+    def get(self, request):
+        if not request.user.has_perm('netbox_patchmap.view_installation'):
+            raise PermissionDenied()
+        return Response({'vm_platforms': bool(get_plugin_config('netbox_patchmap', 'vm_platforms'))})

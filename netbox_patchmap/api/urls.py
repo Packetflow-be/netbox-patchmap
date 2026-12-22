@@ -1,3 +1,5 @@
+from django.urls import path
+
 from netbox.api.routers import NetBoxRouter
 
 from . import views
@@ -10,4 +12,7 @@ router.register('matches', views.AdvisoryMatchViewSet)
 router.register('todos', views.TodoViewSet)
 router.register('expected-runs', views.ExpectedRunViewSet)
 
-urlpatterns = router.urls
+urlpatterns = [
+    path('settings/', views.SettingsView.as_view(), name='settings'),
+    *router.urls,
+]
