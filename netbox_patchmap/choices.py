@@ -53,16 +53,26 @@ class InstallationSourceChoices(ChoiceSet):
     )
 
 
+class EcosystemChoices(ChoiceSet):
+    PYPI = 'pypi'
+
+    CHOICES = (
+        (PYPI, _('Python'), 'yellow'),
+    )
+
+
 class AdvisorySourceChoices(ChoiceSet):
     WID = 'wid'
     GITHUB = 'github'
     FEED = 'feed'
+    OSV = 'osv'
     MANUAL = 'manual'
 
     CHOICES = (
         (WID, _('CERT-Bund WID'), 'blue'),
         (GITHUB, _('GitHub'), 'gray'),
         (FEED, _('Feed'), 'orange'),
+        (OSV, _('OSV'), 'green'),
         (MANUAL, _('Manual'), 'purple'),
     )
 

@@ -244,7 +244,8 @@ def rematch(advisories=None, software=None, fetcher=adv.fetch, installations=Non
     """
     software = software if software is not None else _software_in_use()
     verdicts = {}
-    advisories = advisories if advisories is not None else Advisory.objects.all()
+    advisories = advisories if advisories is not None \
+        else Advisory.objects.exclude(source=AdvisorySourceChoices.OSV)  # osv.py judges its own
     written = 0
     for a in advisories:
         for sw, rx in software:
@@ -290,9 +291,22 @@ def run(fetcher=adv.fetch, log=print, days=None):
     if any(counts.values()):
         log(f'Platforms: {counts}')
     software = _software_in_use()
-    if not software:
-        log('No software in use with an advisory match: nothing to import')
-        return {'advisories': 0, 'matches': 0}
+    changed, written = [], 0
+    if software:
+        changed, written = _import_named(software, fetcher, log, days)
+    else:
+        log('No software in use with an advisory match')
+    try:
+        from .osv import import_osv
+        more, matches = import_osv(fetcher, enrich, log)
+        changed, written = changed + more, written + matches
+    except Exception as e:  # what was judged before stays as it is; its age opens a to-do
+        log(f'OSV: not read ({type(e).__name__}: {e})')
+    return {'advisories': len(changed), 'matches': written}
+
+
+def _import_named(software, fetcher, log, days):
+    """Advisories that name products (WID, GitHub, vendor feeds), judged on version ranges."""
     days = days or _setting('advisories_days')
     with transaction.atomic():
         changed = import_wid(software, fetcher, log, days)
@@ -303,4 +317,4 @@ def run(fetcher=adv.fetch, log=print, days=None):
     # Every advisory again: versions change every night (make patch) and installations come and go.
     written = rematch(software=software, fetcher=fetcher)
     log(f'{written} matches written')
-    return {'advisories': len(changed), 'matches': written}
+    return changed, written

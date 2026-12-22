@@ -59,7 +59,7 @@ class InstallationTable(PrimaryModelTable):
         fields = (
             'pk', 'id', 'installation', 'software', 'version', 'instance', 'host', 'device', 'virtual_machine',
             'status', 'depends_on', 'source', 'last_seen', 'package', 'package_version', 'origin', 'distribution',
-            'distribution_release', 'description', 'comments', 'tags', 'created', 'last_updated',
+            'distribution_release', 'ecosystem', 'description', 'comments', 'tags', 'created', 'last_updated',
         )
         default_columns = ('pk', 'software', 'version', 'instance', 'host', 'status', 'depends_on', 'source',
                            'last_seen')

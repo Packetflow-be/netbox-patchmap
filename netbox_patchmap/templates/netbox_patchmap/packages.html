@@ -1,0 +1,18 @@
+{% extends 'generic/_base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Python packages" %}{% endblock %}
+
+{% block content %}
+  <form method="get" class="mb-3" role="search">
+    <div class="input-group" style="max-width: 36rem">
+      <input type="search" name="q" value="{{ query }}" class="form-control" aria-label="{% trans "Search all packages" %}" placeholder="{% trans "Search all packages: name, version, host or path" %}">
+      <button type="submit" class="btn btn-primary"><i class="mdi mdi-magnify"></i> {% trans "Search" %}</button>
+      {% if query %}<a class="btn btn-outline-secondary d-flex align-items-center" href="{% url 'plugins:netbox_patchmap:packages' %}">{% trans "Clear" %}</a>{% endif %}
+    </div>
+  </form>
+  <div class="card">
+    <h2 class="card-header">{% trans "With open advisories" %}</h2>
+    {% include 'netbox_patchmap/inc/packages.html' %}
+  </div>
+{% endblock %}

@@ -194,7 +194,7 @@ class InstallationFilterForm(PrimaryModelFilterSetForm):
     model = Installation
     fieldsets = (
         FieldSet('q', 'filter_id', 'tag'),
-        FieldSet('software_id', 'version', 'status', 'source', 'stale', name=_('Installation')),
+        FieldSet('software_id', 'version', 'status', 'source', 'stale', 'is_package', name=_('Installation')),
         FieldSet('device_id', 'virtual_machine_id', name=_('Runs on')),
     )
     software_id = DynamicModelMultipleChoiceField(queryset=Software.objects.all(), required=False,
@@ -204,6 +204,10 @@ class InstallationFilterForm(PrimaryModelFilterSetForm):
     source = forms.MultipleChoiceField(label=_('Source'), choices=InstallationSourceChoices, required=False)
     stale = forms.NullBooleanField(
         label=_('Stale'), required=False,
+        widget=forms.Select(choices=((None, '---------'), (True, _('Yes')), (False, _('No')))),
+    )
+    is_package = forms.NullBooleanField(
+        label=_('Language package'), required=False,
         widget=forms.Select(choices=((None, '---------'), (True, _('Yes')), (False, _('No')))),
     )
     device_id = DynamicModelMultipleChoiceField(queryset=Device.objects.all(), required=False, label=_('Device'))

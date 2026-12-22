@@ -30,6 +30,12 @@
           <div class="card-body text-muted">{% trans "No software recorded on this host." %}</div>
         {% endif %}
       </div>
+      {% if packages or quiet %}
+        <div class="card">
+          <h2 class="card-header">{% trans "Python packages" %}</h2>
+          {% include 'netbox_patchmap/inc/packages.html' %}
+        </div>
+      {% endif %}
     </div>
   </div>
 {% endblock %}

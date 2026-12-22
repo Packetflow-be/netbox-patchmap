@@ -13,6 +13,7 @@ from netbox.plugins import get_plugin_config
 from .choices import (
     AdvisorySourceChoices,
     DistributionChoices,
+    EcosystemChoices,
     InstallationSourceChoices,
     InstallationStatusChoices,
     MatchStatusChoices,
@@ -99,7 +100,7 @@ class Installation(PrimaryModel):
     )
     version = models.CharField(verbose_name=_('version'), max_length=100, blank=True)
     instance = models.CharField(
-        verbose_name=_('instance'), max_length=100, blank=True,
+        verbose_name=_('instance'), max_length=200, blank=True,
         help_text=_('To tell two of the same software apart on one host, e.g. 18/main'),
     )
     device = models.ForeignKey(
@@ -143,6 +144,10 @@ class Installation(PrimaryModel):
                                     choices=DistributionChoices, blank=True)
     distribution_release = models.CharField(verbose_name=_('distribution release'), max_length=30, blank=True,
                                             help_text=_('Codename, e.g. noble or trixie'))
+    ecosystem = models.CharField(
+        verbose_name=_('ecosystem'), max_length=30, choices=EcosystemChoices, blank=True,
+        help_text=_('Set for a package in a language environment; the instance is then the environment (its path)'),
+    )
 
     clone_fields = ('software', 'version', 'device', 'virtual_machine', 'status', 'source')
 
@@ -201,6 +206,9 @@ class Installation(PrimaryModel):
             return False
         return bool(DISTRO_BUILD.search(self.package_version or '') or DISTRO_BUILD.search(self.description or '')
                     or DISTRO_BUILD.search(self.version or ''))
+
+    def get_ecosystem_color(self):
+        return EcosystemChoices.colors.get(self.ecosystem)
 
     def get_status_color(self):
         return InstallationStatusChoices.colors.get(self.status)

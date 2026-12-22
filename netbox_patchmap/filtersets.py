@@ -12,6 +12,7 @@ from virtualization.models import VirtualMachine
 
 from .choices import (
     AdvisorySourceChoices,
+    EcosystemChoices,
     InstallationSourceChoices,
     InstallationStatusChoices,
     MatchStatusChoices,
@@ -40,6 +41,7 @@ class SoftwareFilterSet(PrimaryModelFilterSet):
         queryset=Manufacturer.objects.all(), distinct=False, label=_('Vendor (ID)'),
     )
     kind = django_filters.MultipleChoiceFilter(choices=SoftwareKindChoices, distinct=False)
+    is_package = django_filters.BooleanFilter(method='filter_is_package', label=_('Language package'))
     platform_id = django_filters.ModelMultipleChoiceFilter(
         queryset=Platform.objects.all(), distinct=False, label=_('Platform family (ID)'),
     )
@@ -47,6 +49,10 @@ class SoftwareFilterSet(PrimaryModelFilterSet):
         field_name='platform__slug', queryset=Platform.objects.all(), to_field_name='slug', distinct=False,
         label=_('Platform family (slug)'),
     )
+
+    def filter_is_package(self, queryset, name, value):
+        q = Q(purl__startswith='pkg:pypi/', slug__startswith='pypi-')
+        return queryset.filter(q) if value else queryset.exclude(q)
 
     class Meta:
         model = Software
@@ -92,6 +98,8 @@ class InstallationFilterSet(PrimaryModelFilterSet):
     status = django_filters.MultipleChoiceFilter(choices=InstallationStatusChoices, distinct=False)
     source = django_filters.MultipleChoiceFilter(choices=InstallationSourceChoices, distinct=False)
     stale = django_filters.BooleanFilter(method='filter_stale', label=_('Stale'))
+    ecosystem = django_filters.MultipleChoiceFilter(choices=EcosystemChoices, distinct=False)
+    is_package = django_filters.BooleanFilter(method='filter_is_package', label=_('Language package'))
 
     class Meta:
         model = Installation
@@ -105,6 +113,9 @@ class InstallationFilterSet(PrimaryModelFilterSet):
             | Q(device__name__icontains=value) | Q(virtual_machine__name__icontains=value)
             | Q(description__icontains=value)
         )
+
+    def filter_is_package(self, queryset, name, value):
+        return queryset.exclude(ecosystem='') if value else queryset.filter(ecosystem='')
 
     def filter_stale(self, queryset, name, value):
         if value is None:

@@ -1,0 +1,40 @@
+{% load i18n %}
+{% if packages %}
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead><tr><th>{% trans "Package" %}</th><th>{% trans "Version" %}</th><th>{% trans "Open advisories" %}</th><th>{% trans "Fixed in" %}</th>{% if show_host %}<th>{% trans "Runs on" %}</th>{% endif %}<th>{% trans "Environment" %}</th></tr></thead>
+      <tbody>
+        {% for row in packages %}
+          {% with inst=row.installation %}
+            <tr>
+              <td><a href="{{ inst.get_absolute_url }}">{{ inst.software.purl|cut:"pkg:pypi/" }}</a></td>
+              <td class="font-monospace">{{ inst.version }}</td>
+              <td><a href="{% url 'plugins:netbox_patchmap:advisorymatch_list' %}?installation_id={{ inst.pk }}&open=true"
+                     class="badge {% if row.priority == 'p1' %}text-bg-red{% elif row.priority == 'p2' %}text-bg-orange{% else %}text-bg-yellow{% endif %}">{{ row.priority|upper }} &middot; {{ row.count }}</a></td>
+              <td>{% if row.fix %}<span class="font-monospace">{{ row.fix }}</span>{% endif %}
+                {% if row.unfixed %}<span class="small text-secondary">{% if row.fix %}({{ row.unfixed }} {% trans "without a fix yet" %}){% else %}{% trans "no fix yet" %}{% endif %}</span>{% endif %}</td>
+              {% if show_host %}<td class="text-nowrap">{{ inst.host|linkify }}</td>{% endif %}
+              <td class="font-monospace small text-break">{{ inst.instance }}</td>
+            </tr>
+          {% endwith %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="card-body text-secondary">{% if query %}{% trans "No match with an open advisory." %}{% else %}{% trans "No open advisories on Python packages." %}{% endif %}</div>
+{% endif %}
+{% for host, environment, installations in quiet %}
+  <details class="border-top px-3 py-2"{% if query %} open{% endif %}>
+    <summary>
+      <i class="mdi mdi-folder-outline text-secondary"></i>
+      {% if show_host %}{{ host }}{% endif %} <span class="font-monospace small text-break">{{ environment }}</span>
+      <span class="text-secondary small">{% blocktrans count n=installations|length %}{{ n }} package without advisories{% plural %}{{ n }} packages without advisories{% endblocktrans %}</span>
+    </summary>
+    <div class="pt-2" style="columns: 18rem">
+      {% for inst in installations %}
+        <div class="text-break"><a href="{{ inst.get_absolute_url }}">{{ inst.software.purl|cut:"pkg:pypi/" }}</a> <span class="font-monospace small text-secondary">{{ inst.version }}</span></div>
+      {% endfor %}
+    </div>
+  </details>
+{% endfor %}

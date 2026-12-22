@@ -6,6 +6,7 @@ from . import views
 
 urlpatterns = [
     path('', views.OverviewView.as_view(), name='overview'),
+    path('packages/', views.PackagesView.as_view(), name='packages'),
     path('software/', include(get_model_urls('netbox_patchmap', 'software', detail=False))),
     path('software/<int:pk>/', include(get_model_urls('netbox_patchmap', 'software'))),
     path('installations/', include(get_model_urls('netbox_patchmap', 'installation', detail=False))),
