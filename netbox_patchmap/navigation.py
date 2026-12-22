@@ -1,3 +1,4 @@
+from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 
 from netbox.plugins import PluginMenu, PluginMenuButton, PluginMenuItem
@@ -16,6 +17,12 @@ def _buttons(model):
     )
 
 
+def _without_packages(item):
+    """Language packages have a page of their own; the lists behind these items hold them too."""
+    item.url = format_lazy('{}?is_package=false', item.url)
+    return item
+
+
 menu = PluginMenu(
     label=_('Software'),
     icon_class='mdi mdi-layers-triple',
@@ -25,13 +32,17 @@ menu = PluginMenu(
                 link='plugins:netbox_patchmap:overview', link_text=_('Overview'),
                 permissions=['netbox_patchmap.view_installation'],
             ),
-            PluginMenuItem(
+            _without_packages(PluginMenuItem(
                 link='plugins:netbox_patchmap:installation_list', link_text=_('Installations'),
                 permissions=['netbox_patchmap.view_installation'], buttons=_buttons('installation'),
-            ),
-            PluginMenuItem(
+            )),
+            _without_packages(PluginMenuItem(
                 link='plugins:netbox_patchmap:software_list', link_text=_('Software'),
                 permissions=['netbox_patchmap.view_software'], buttons=_buttons('software'),
+            )),
+            PluginMenuItem(
+                link='plugins:netbox_patchmap:packages', link_text=_('Python packages'),
+                permissions=['netbox_patchmap.view_installation'],
             ),
         )),
         (_('To-dos'), (

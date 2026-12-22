@@ -14,5 +14,6 @@ router.register('expected-runs', views.ExpectedRunViewSet)
 
 urlpatterns = [
     path('settings/', views.SettingsView.as_view(), name='settings'),
+    path('packages/', views.PackagesView.as_view(), name='packages'),
     *router.urls,
 ]

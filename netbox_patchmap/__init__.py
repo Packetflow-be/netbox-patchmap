@@ -1,6 +1,6 @@
 from netbox.plugins import PluginConfig
 
-__version__ = '0.7.0'
+__version__ = '0.8.0'
 
 
 class PatchmapConfig(PluginConfig):
@@ -26,6 +26,9 @@ class PatchmapConfig(PluginConfig):
         # English first: German advisories (CERT-Bund WID) get an English title and summary, the German original
         # kept below it. False keeps the publisher's text as it is.
         'english_advisories': True,
+        # Python packages (reported per virtual environment) are judged on OSV's PyPI database, downloaded whole and
+        # matched here: no package list leaves NetBox. '' = don't. With feedhub: make it a source there.
+        'osv_pypi': 'https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip',
         # Vendor bulletins as RSS or Atom: [{'name': 'Fortinet PSIRT', 'url': '...', 'software': ['fortios']}].
         # An item with a CSAF document (Fortinet links one) is judged on its version ranges; any other item that
         # names software in use (advisory_match or the software's name) is a match to check. 'software' (slugs)

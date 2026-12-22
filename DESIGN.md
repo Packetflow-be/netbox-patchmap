@@ -58,9 +58,12 @@ fields and is tested on 4.6; the newer software-inventory plugins sit on NetBox 
 ## Next
 
 1. **Collector**: an Ansible role that reports installations per host after each run: package facts plus
-   a version command per service role (NetBox release file, venv `pip freeze`, `zabbix_server -V`, …) and the
+   a version command per service role (NetBox release file, `zabbix_server -V`, …), Python packages per virtual
+   environment (0.8.0) and the
    dependencies the role knows (NetBox → PostgreSQL, Redis, Python). Upsert by (software, host, instance), set
    `last_seen`; never deletes, marks *removed*.
 2. **Advisories** (done in 0.1.0): more CSAF providers; a Zabbix item for open P1s.
 3. **End of life**: endoflife.date per `eol_product`, end-of-support dates on the overview.
-4. **Patching**: patch schedules per host or software, read by the patch automation from NetBox.
+4. **Patching**: patch schedules and version pins per host or software, read by the patch automation from NetBox;
+   later, once the inventory shows what needs a decision.
+5. **Other ecosystems**: npm and container images, where hosts run them (OSV has npm too).

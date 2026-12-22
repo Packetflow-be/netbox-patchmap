@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0 (2026-12-22)
+
+**Python packages.** The distribution patches its own packages; what `pip` put in a virtual environment, nobody did.
+
+- **Reported as a set:** `POST /api/plugins/patchmap/packages/` with `{device | virtual_machine: id, environments:
+  {path: {package: version}}}` (infra v0.6.38 does it). Kept as installations with the new field `ecosystem`
+  (`pypi`) and the environment as instance; what is no longer reported becomes *removed*. Needs add on software and
+  add/change on installations. The instance field takes 200 characters now.
+- **Judged on OSV:** the whole PyPI database (`osv_pypi`, ~40 MB, `''` = off) is downloaded, through feedhub when
+  configured, and matched in NetBox: no package list leaves it. It names exact versions, so a match is *affected*,
+  never *check*. Records that are aliases of each other count once (GHSA before PYSEC); withdrawn ones don't count.
+  When it can't be read, the other sources still are and the matches stay as they were.
+- **Page *Python packages*** and a card on each host's *Software* tab: the packages with open advisories, with the
+  version that fixes them; all others folded per environment. The search looks through both.
+- **One to-do per package and version**, not per advisory: update to the version that fixes them all. No to-do while
+  there is no fixed version, unless it is known exploited (P1).
+- The overview and the menu's lists leave packages out (filter `is_package`); the API lists have them.
+
 ## 0.7.0 (2026-12-22)
 
 Setting `vm_platforms` (default `False`): may automation set a virtual machine's platform to the OS it finds there?

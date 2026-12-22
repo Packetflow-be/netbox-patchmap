@@ -77,6 +77,14 @@ judged on that document's products and version ranges; any other item that names
 (slugs) limits what a feed can match, which keeps a vendor feed to that vendor's products. A match is never
 *fixed* when one of its version ranges could not be read.
 
+## Python packages
+
+Packages in virtual environments, reported per host as a complete set (`POST /api/plugins/patchmap/packages/`), are
+judged on [OSV](https://osv.dev)'s PyPI database. It is downloaded whole (`osv_pypi`) and matched in NetBox, so what
+you run is not sent anywhere. *Software → Python packages* shows the ones with open advisories and the version that
+fixes them, the rest folded per environment; the search looks through all of them. With feedhub, make the file a
+source there (`{name: osv-pypi, kind: file, every: 12h, url: <osv_pypi>}`).
+
 ## feedhub and to-dos
 
 [feedhub](https://github.com/Packetflow-be/feedhub) is the intake: it keeps public advisory data as published (its
@@ -115,6 +123,7 @@ PLUGINS = ['netbox_patchmap']
 PLUGINS_CONFIG = {'netbox_patchmap': {
     'stale_days': 2,           # days without a report before an automated record is stale
     'vm_platforms': False,     # True: the collector may set a VM's platform to the OS it runs
+    'osv_pypi': 'https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip',  # '' = no Python packages
     'advisories_days': 90,     # the first advisory import looks this far back
     'english_advisories': True,  # German advisories (WID) in English first, the original kept below
     'github_advisories': True,

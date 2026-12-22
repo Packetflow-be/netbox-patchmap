@@ -33,13 +33,13 @@
     <div class="col-sm-6 col-lg-2">
       <div class="card"><div class="card-body">
         <div class="text-secondary">{% trans "Software in use" %}</div>
-        <div class="h1 mb-0"><a href="{% url 'plugins:netbox_patchmap:software_list' %}">{{ software_count }}</a></div>
+        <div class="h1 mb-0"><a href="{% url 'plugins:netbox_patchmap:software_list' %}?is_package=false">{{ software_count }}</a></div>
       </div></div>
     </div>
     <div class="col-sm-6 col-lg-2">
       <div class="card"><div class="card-body">
         <div class="text-secondary">{% trans "Installations / hosts" %}</div>
-        <div class="h1 mb-0"><a href="{% url 'plugins:netbox_patchmap:installation_list' %}?status=active">{{ installation_count }}</a> <span class="h3 text-secondary">/ {{ host_count }}</span></div>
+        <div class="h1 mb-0"><a href="{% url 'plugins:netbox_patchmap:installation_list' %}?status=active&is_package=false">{{ installation_count }}</a> <span class="h3 text-secondary">/ {{ host_count }}</span></div>
       </div></div>
     </div>
     <div class="col-sm-6 col-lg-2">
@@ -51,10 +51,15 @@
     <div class="col-sm-6 col-lg-2">
       <div class="card"><div class="card-body">
         <div class="text-secondary">{% blocktrans %}Stale ({{ stale_days }} days){% endblocktrans %}</div>
-        <div class="h1 mb-0"><a class="{% if stale_count %}text-red{% endif %}" href="{% url 'plugins:netbox_patchmap:installation_list' %}?status=active&stale=true">{{ stale_count }}</a></div>
+        <div class="h1 mb-0"><a class="{% if stale_count %}text-red{% endif %}" href="{% url 'plugins:netbox_patchmap:installation_list' %}?status=active&stale=true&is_package=false">{{ stale_count }}</a></div>
       </div></div>
     </div>
   </div>
+
+  {% if package_count %}
+    <p><i class="mdi mdi-language-python"></i> <a href="{% url 'plugins:netbox_patchmap:packages' %}">{% trans "Python packages" %}</a>:
+      {{ package_open }} {% trans "with open advisories" %}, {{ package_count }} {% trans "in total" %}</p>
+  {% endif %}
 
   {% if open_matches %}
     <div class="card">

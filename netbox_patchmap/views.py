@@ -18,6 +18,7 @@ from . import filtersets, forms, tables
 from .choices import InstallationStatusChoices, MatchStatusChoices, TodoStatusChoices
 from .filtersets import stale_q
 from .models import Advisory, AdvisoryMatch, ExpectedRun, Installation, Software, Todo
+from .packages import package_groups
 from .stack import dependency_rows, host_rows
 from .versions import version_key
 
@@ -241,7 +242,8 @@ class HostStackView(generic.ObjectView):
     def get_extra_context(self, request, instance):
         visible = Installation.objects.restrict(request.user, 'view')
         return {
-            'rows': host_rows(instance, visible),
+            'rows': host_rows(instance, visible.filter(ecosystem='')),
+            **dict(zip(('packages', 'quiet'), package_groups(visible.filter(**{self.host_field: instance})))),
             'host_field': self.host_field,
             'stale_days': get_plugin_config('netbox_patchmap', 'stale_days'),
         }
@@ -277,11 +279,13 @@ class VirtualMachineStackView(HostStackView):
 def overview_context(user):
     """Per software: versions in use, how many hosts, how many stale; plus totals."""
     installations = Installation.objects.restrict(user, 'view')
-    active = installations.filter(status=InstallationStatusChoices.ACTIVE)
+    active = installations.filter(status=InstallationStatusChoices.ACTIVE, ecosystem='')
+    packages = installations.filter(status=InstallationStatusChoices.ACTIVE).exclude(ecosystem='')
     stale = active.filter(stale_q())
     rows = []
     for sw in Software.objects.restrict(user, 'view').annotate(
-            n=Count('installations', filter=Q(installations__status=InstallationStatusChoices.ACTIVE))).filter(n__gt=0):
+            n=Count('installations', filter=Q(installations__status=InstallationStatusChoices.ACTIVE,
+                                              installations__ecosystem=''))).filter(n__gt=0):
         versions = {}
         for v in active.filter(software=sw).values_list('version', flat=True):
             versions[v] = versions.get(v, 0) + 1
@@ -315,6 +319,8 @@ def overview_context(user):
         'open_matches': open_matches.exclude(priority='p3').select_related(
             'advisory', 'installation__software', 'installation__device', 'installation__virtual_machine')
         .order_by('priority', '-advisory__published')[:20],
+        'package_count': packages.count(),
+        'package_open': packages.filter(advisory_matches__status__in=MatchStatusChoices.OPEN).distinct().count(),
         'rows': rows,
         'software_count': len(rows),
         'installation_count': active.count(),
@@ -322,7 +328,7 @@ def overview_context(user):
         'spread_count': sum(1 for r in rows if r['spread']),
         'stale_count': stale.count(),
         'stale': stale.select_related(*INSTALLATION_RELATED)[:25],
-        'recent': installations.filter(last_updated__gte=cutoff).select_related(*INSTALLATION_RELATED)
+        'recent': installations.filter(last_updated__gte=cutoff, ecosystem='').select_related(*INSTALLATION_RELATED)
         .order_by('-last_updated')[:15],
         'stale_days': get_plugin_config('netbox_patchmap', 'stale_days'),
     }
@@ -334,6 +340,19 @@ class OverviewView(ContentTypePermissionRequiredMixin, View):
 
     def get(self, request):
         return render(request, 'netbox_patchmap/overview.html', overview_context(request.user))
+
+
+class PackagesView(ContentTypePermissionRequiredMixin, View):
+    """Python packages: the ones with open advisories, the rest folded; the search looks through all of them."""
+
+    def get_required_permission(self):
+        return 'netbox_patchmap.view_installation'
+
+    def get(self, request):
+        query = request.GET.get('q', '').strip()
+        rows, quiet = package_groups(Installation.objects.restrict(request.user, 'view'), query)
+        return render(request, 'netbox_patchmap/packages.html', {
+            'packages': rows, 'quiet': quiet, 'query': query, 'show_host': True})
 
 
 #

@@ -26,6 +26,7 @@ from virtualization.models import VirtualMachine
 from . import teams
 from .choices import InstallationStatusChoices, MatchStatusChoices, TodoKindChoices, TodoStatusChoices
 from .models import AdvisoryMatch, ExpectedRun, HubState, Todo
+from .osv import fix_for
 
 __all__ = ('apply_event', 'check_freshness', 'check_missed', 'notify', 'pull_events', 'record_freshness',
            'run_all', 'sync_advisories')
@@ -402,6 +403,44 @@ def group_item(group):
     return item
 
 
+def package_item(group):
+    """One to-do per package and version: all its advisories, where it is, the version that fixes them. None when
+    no version fixes any of them (nothing to do yet; the packages page shows it), unless one is known exploited."""
+    group = sorted(group, key=lambda m: (RANK.get(m.priority, 2), m.advisory.identifier))
+    m0 = group[0]
+    inst0 = m0.installation
+    name, version = inst0.software.name, inst0.version
+    advisories = list({m.advisory_id: m.advisory for m in group}.values())
+    places = sorted({f'{m.installation.host} {m.installation.instance}' for m in group})
+    hosts = sorted({str(m.installation.host) for m in group})
+    target, unfixed = fix_for(inst0, advisories)
+    n = len(advisories)
+    lines = [f'{a.identifier}{f" ({a.severity})" if a.severity else ""}: {a.title}'
+             + (f' (fixed in {fix})' if (fix := fix_for(inst0, [a])[0]) else ' (no fix yet)') for a in advisories]
+    action = f'Update {name} {version} to {target} or later in ' + '; '.join(places[:6]) if target \
+        else f'No fixed version of {name} {version} yet'
+    if target and unfixed:
+        action += f' ({unfixed} without a fix yet)'
+    exploited = any(m.known_exploited for m in group)
+    if not target and not exploited:
+        return None
+    if exploited:
+        action = 'Known exploited: act within 48 h. ' + action
+    host = inst0.host if len(hosts) == 1 else None
+    return {
+        'key': f'{inst0.software.slug}|{version}',
+        'title': f'{name} {version}: ' + (advisories[0].title if n == 1 else f'{n} advisories'),
+        'summary': f'In: {"; ".join(places)}\n\n' + '\n'.join(lines[:40]) + ('\n…' if n > 40 else ''),
+        'priority': m0.priority,
+        'host': hosts[0] if len(hosts) == 1 else f'{len(hosts)} hosts',
+        'link': m0.advisory.document_url,
+        'action': action,
+        'advisory': m0.advisory,
+        'device': host if isinstance(host, Device) else None,
+        'virtual_machine': host if isinstance(host, VirtualMachine) else None,
+    }
+
+
 def sync_advisories(now=None):
     """Open matches → one to-do per site, advisory, software and version; the rest of them close."""
     now = now or timezone.now()
@@ -413,11 +452,15 @@ def sync_advisories(now=None):
     for m in matches:
         site = _host_site(m.installation.host)
         slug = site.slug if site else ''
-        key = (slug, m.advisory_id, m.installation.software_id, m.installation.version or '')
+        # A package in a language environment: one to-do for all its advisories, one update fixes them
+        about = 'package' if m.installation.ecosystem else m.advisory_id
+        key = (slug, about, m.installation.software_id, m.installation.version or '')
         groups.setdefault(key, []).append(m)
     by_site = {}
     for (slug, *_), group in groups.items():
-        by_site.setdefault(slug, []).append(group_item(group))
+        item = package_item(group) if group[0].installation.ecosystem else group_item(group)
+        if item:
+            by_site.setdefault(slug, []).append(item)
     counts = {}
     for slug, items in by_site.items():
         for k, v in sync('advisories', slug, OWN, items, now, TodoKindChoices.ADVISORY, report=False).items():
@@ -431,7 +474,7 @@ def sync_advisories(now=None):
 
 
 def _source_names():
-    names = {_setting('wid_feed'): 'WID', _setting('kev_feed'): 'KEV'}
+    names = {_setting('wid_feed'): 'WID', _setting('kev_feed'): 'KEV', _setting('osv_pypi'): 'OSV PyPI'}
     for f in _setting('feeds') or []:
         names[f['url']] = f['name']
     return names

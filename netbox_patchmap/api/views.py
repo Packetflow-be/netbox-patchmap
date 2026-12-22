@@ -1,13 +1,20 @@
+import re
+
 from django.db.models import Count
+from django.shortcuts import get_object_or_404
+from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from dcim.models import Device
 from netbox.api.viewsets import NetBoxModelViewSet
 from netbox.plugins import get_plugin_config
+from virtualization.models import VirtualMachine
 
 from .. import filtersets
 from ..models import Advisory, AdvisoryMatch, ExpectedRun, Installation, Software, Todo
+from ..packages import report
 from .serializers import (
     AdvisoryMatchSerializer,
     AdvisorySerializer,
@@ -67,3 +74,43 @@ class SettingsView(APIView):
         if not request.user.has_perm('netbox_patchmap.view_installation'):
             raise PermissionDenied()
         return Response({'vm_platforms': bool(get_plugin_config('netbox_patchmap', 'vm_platforms'))})
+
+
+class PackageReportSerializer(serializers.Serializer):
+    device = serializers.IntegerField(required=False)
+    virtual_machine = serializers.IntegerField(required=False)
+    environments = serializers.DictField(
+        child=serializers.DictField(child=serializers.CharField(max_length=100)),
+        help_text='{path of the virtual environment: {package: version}}, all of them on this host')
+
+    def validate_environments(self, value):
+        for path, packages in value.items():
+            if not path or len(path) > 200:
+                raise serializers.ValidationError('An environment path has 1 to 200 characters.')
+            if any(not re.fullmatch(r'[A-Za-z0-9]([A-Za-z0-9._-]{0,78}[A-Za-z0-9])?', n) for n in packages):
+                raise serializers.ValidationError(f'{path}: not a Python package name.')
+        return value
+
+    def validate(self, data):
+        if ('device' in data) == ('virtual_machine' in data):
+            raise serializers.ValidationError('Give a device or a virtual machine (one of them).')
+        return data
+
+
+class PackagesView(APIView):
+    """POST: every Python package in a host's virtual environments, as automation found them. The whole set: what
+    isn't in it any more becomes removed."""
+    _ignore_model_permissions = True
+    schema = None
+
+    def post(self, request):
+        user = request.user
+        if not all(user.has_perm(f'netbox_patchmap.{p}') for p in (
+                'add_software', 'add_installation', 'change_installation')):
+            raise PermissionDenied()
+        s = PackageReportSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        model, pk = (Device, s.validated_data['device']) if 'device' in s.validated_data \
+            else (VirtualMachine, s.validated_data['virtual_machine'])
+        host = get_object_or_404(model.objects.restrict(user, 'view'), pk=pk)
+        return Response(report(host, s.validated_data['environments']))
