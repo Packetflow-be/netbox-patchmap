@@ -114,6 +114,7 @@ import os
 PLUGINS = ['netbox_patchmap']
 PLUGINS_CONFIG = {'netbox_patchmap': {
     'stale_days': 2,           # days without a report before an automated record is stale
+    'vm_platforms': False,     # True: the collector may set a VM's platform to the OS it runs
     'advisories_days': 90,     # the first advisory import looks this far back
     'english_advisories': True,  # German advisories (WID) in English first, the original kept below
     'github_advisories': True,

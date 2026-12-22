@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 (2026-12-22)
+
+Setting `vm_platforms` (default `False`): may automation set a virtual machine's platform to the OS it finds there?
+The collector reads it at `GET /api/plugins/patchmap/settings/` (needs view permission on installations) before it
+changes a VM (infra v0.6.37). Its account also needs change permission on virtual machines.
+
 ## 0.6.0 (2026-12-21)
 
 **Answers for two known-exploited (P1) cases that always stayed *check*.**
